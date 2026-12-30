@@ -100,6 +100,19 @@ const mechanicActionSchema = z.discriminatedUnion("action", [
     notes: z.string().optional(),
   }),
   z.object({
+    action: z.literal("SUBMIT_MULTI_PART_REQUEST"),
+    ticketId: z.string().min(1),
+    items: z
+      .array(
+        z.object({
+          productId: z.string().min(1),
+          requestedQty: z.coerce.number().int().min(1),
+        })
+      )
+      .min(1, "Add at least one part"),
+    notes: z.string().optional(),
+  }),
+  z.object({
     action: z.literal("SUBMIT_BILLING_REQUEST"),
     custodyItemId: z.string().min(1),
     qtyUsed: z.coerce.number().int().min(1),
@@ -122,6 +135,21 @@ export async function POST(request: NextRequest) {
         notes: parsed.notes,
       });
       return NextResponse.json({ partRequest: req }, { status: 201 });
+    }
+
+    if (parsed.action === "SUBMIT_MULTI_PART_REQUEST") {
+      const partRequests = [];
+      for (const item of parsed.items) {
+        const req = await submitMechanicPartRequest({
+          ticketId: parsed.ticketId,
+          mechanicId: mechanic.userId,
+          productId: item.productId,
+          requestedQty: item.requestedQty,
+          notes: parsed.notes,
+        });
+        partRequests.push(req);
+      }
+      return NextResponse.json({ partRequests }, { status: 201 });
     }
 
     const billingReq = await submitBillingConfirmationRequest({

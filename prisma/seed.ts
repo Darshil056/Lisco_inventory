@@ -84,7 +84,7 @@ async function main() {
   await prisma.user.upsert({
     where: { email: "operator@lisco.in" },
     create: {
-      name: "Kiran Desai (Operator)",
+      name: "Kiran Desai (WH-AMD Operator)",
       email: "operator@lisco.in",
       passwordHash,
       role: "INVENTORY_OPERATOR",
@@ -93,7 +93,26 @@ async function main() {
       defaultWarehouseId: whAmd.id,
       isActive: true,
     },
-    update: {},
+    update: {
+      defaultWarehouseId: whAmd.id,
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: "operator.srt@lisco.in" },
+    create: {
+      name: "Neha Joshi (WH-SRT Operator)",
+      email: "operator.srt@lisco.in",
+      passwordHash,
+      role: "INVENTORY_OPERATOR",
+      empCode: "OPR-02",
+      phone: "9825000004",
+      defaultWarehouseId: whSrt.id,
+      isActive: true,
+    },
+    update: {
+      defaultWarehouseId: whSrt.id,
+    },
   });
 
   const mechSanju = await prisma.user.upsert({

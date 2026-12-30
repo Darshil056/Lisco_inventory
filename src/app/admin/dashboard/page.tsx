@@ -4,10 +4,23 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ColumnDef } from "@tanstack/react-table";
-import { ChevronLeft, ChevronRight, RefreshCw, Search, ShieldAlert, Wrench } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  PackageCheck,
+  Receipt,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShoppingCart,
+  Truck,
+  Wrench,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/admin/data-table";
+import { useAdminSession } from "@/components/admin/admin-session-context";
 import { StatusBadge } from "@/components/status-badge";
 import { formatInr } from "@/lib/utils";
 import type { WarehouseChartPoint } from "@/components/admin/stock-distribution-chart";
@@ -103,6 +116,7 @@ interface DashboardResponse {
 const LEDGER_PAGE_SIZE = 20;
 
 export default function AdminDashboardPage() {
+  const { isOperator } = useAdminSession();
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [retryingId, setRetryingId] = useState<string | null>(null);
@@ -299,13 +313,15 @@ export default function AdminDashboardPage() {
             <Wrench className="h-3.5 w-3.5" />
             Part Requests ({data?.openRequestsCount ?? 0})
           </Link>
-          <Link
-            href="/admin/invoices"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-900 hover:bg-blue-100"
-          >
-            <ShieldAlert className="h-3.5 w-3.5" />
-            Pending Invoices ({data?.openBillingCount ?? 0})
-          </Link>
+          {!isOperator && (
+            <Link
+              href="/admin/invoices"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-900 hover:bg-blue-100"
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+              Pending Invoices ({data?.openBillingCount ?? 0})
+            </Link>
+          )}
           <button
             type="button"
             disabled={loading}
@@ -320,22 +336,24 @@ export default function AdminDashboardPage() {
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-zinc-200 bg-white p-3">
-        <select
-          value={warehouseFilter}
-          onChange={(e) => {
-            setWarehouseFilter(e.target.value);
-            setLedgerPage(0);
-          }}
-          aria-label="Filter by Warehouse"
-          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base font-medium sm:w-auto sm:text-xs"
-        >
-          <option value="">All Warehouses</option>
-          {(data?.warehouses ?? []).map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.code} — {w.name}
-            </option>
-          ))}
-        </select>
+        {!isOperator && (
+          <select
+            value={warehouseFilter}
+            onChange={(e) => {
+              setWarehouseFilter(e.target.value);
+              setLedgerPage(0);
+            }}
+            aria-label="Filter by Warehouse"
+            className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base font-medium sm:w-auto sm:text-xs"
+          >
+            <option value="">All Warehouses</option>
+            {(data?.warehouses ?? []).map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.code} — {w.name}
+              </option>
+            ))}
+          </select>
+        )}
 
         <div className="relative flex-1 min-w-[200px]">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
@@ -353,78 +371,77 @@ export default function AdminDashboardPage() {
 
       {/* KPI Row */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <Card>
-          <CardHeader className="pb-1 pt-3 px-4">
-            <CardTitle className="text-[11px] font-semibold uppercase text-emerald-700">
-              In Stock
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4 pb-3">
-            <p className="font-mono text-2xl font-bold tabular-nums text-zinc-950">
-              {data?.totals.available ?? 0}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-1 pt-3 px-4">
-            <CardTitle className="text-[11px] font-semibold uppercase text-amber-700">
-              With Mechanics
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4 pb-3">
-            <p className="font-mono text-2xl font-bold tabular-nums text-zinc-950">
-              {data?.totals.reservedMechanic ?? 0}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-1 pt-3 px-4">
-            <CardTitle className="text-[11px] font-semibold uppercase text-sky-700">
-              Reserved for Orders
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4 pb-3">
-            <p className="font-mono text-2xl font-bold tabular-nums text-zinc-950">
-              {data?.totals.reservedOrder ?? 0}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-1 pt-3 px-4">
-            <CardTitle className="text-[11px] font-semibold uppercase text-violet-700">
-              In Transit
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4 pb-3">
-            <p className="font-mono text-2xl font-bold tabular-nums text-zinc-950">
-              {data?.totals.inTransit ?? 0}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-1 pt-3 px-4">
-            <CardTitle className="text-[11px] font-semibold uppercase text-indigo-700">
-              Sold
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4 pb-3">
-            <p className="font-mono text-2xl font-bold tabular-nums text-zinc-950">
-              {data?.totals.sold ?? 0}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-1 pt-3 px-4">
-            <CardTitle className="text-[11px] font-semibold uppercase text-rose-700">
-              Damaged / Lost
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-4 pb-3">
-            <p className="font-mono text-2xl font-bold tabular-nums text-zinc-950">
-              {data?.totals.damaged ?? 0}
-            </p>
-          </CardContent>
-        </Card>
+        {[
+          {
+            label: "In Stock",
+            value: data?.totals.available ?? 0,
+            hint: "Ready to ship",
+            icon: PackageCheck,
+            iconCls: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
+            accentCls: "border-t-emerald-600",
+          },
+          {
+            label: "With Mechanics",
+            value: data?.totals.reservedMechanic ?? 0,
+            hint: "Issued to field",
+            icon: Wrench,
+            iconCls: "bg-amber-50 text-amber-700 border-amber-200/70",
+            accentCls: "border-t-amber-500",
+          },
+          {
+            label: "Reserved",
+            value: data?.totals.reservedOrder ?? 0,
+            hint: "On open orders",
+            icon: ShoppingCart,
+            iconCls: "bg-sky-50 text-sky-700 border-sky-200/70",
+            accentCls: "border-t-sky-600",
+          },
+          {
+            label: "In Transit",
+            value: data?.totals.inTransit ?? 0,
+            hint: "Between sites",
+            icon: Truck,
+            iconCls: "bg-slate-100 text-slate-700 border-slate-200",
+            accentCls: "border-t-slate-600",
+          },
+          {
+            label: "Sold",
+            value: data?.totals.sold ?? 0,
+            hint: "Invoiced units",
+            icon: Receipt,
+            iconCls: "bg-blue-50 text-blue-700 border-blue-200/70",
+            accentCls: "border-t-blue-700",
+          },
+          {
+            label: "Damaged / Lost",
+            value: data?.totals.damaged ?? 0,
+            hint: "Needs review",
+            icon: AlertTriangle,
+            iconCls: "bg-rose-50 text-rose-700 border-rose-200/70",
+            accentCls: "border-t-rose-600",
+          },
+        ].map((kpi) => {
+          const Icon = kpi.icon;
+          return (
+            <div
+              key={kpi.label}
+              className={`rounded-xl border border-zinc-200 border-t-[3px] ${kpi.accentCls} bg-white p-4 shadow-2xs transition hover:border-zinc-300 hover:shadow-xs`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs font-medium text-zinc-600">{kpi.label}</p>
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${kpi.iconCls}`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
+              </div>
+              <p className="mt-2 font-mono text-2xl font-bold tracking-tight tabular-nums text-zinc-950">
+                {kpi.value.toLocaleString("en-IN")}
+              </p>
+              <p className="mt-0.5 text-[11px] text-zinc-400">{kpi.hint}</p>
+            </div>
+          );
+        })}
       </div>
 
       {/* Multi-Warehouse Matrix + Chart */}
@@ -503,7 +520,8 @@ export default function AdminDashboardPage() {
         </Card>
       </div>
 
-      {/* Mechanic Custody & Penalty Dues */}
+      {/* Mechanic Custody & Penalty Dues (Hidden for WH Operators) */}
+      {!isOperator && (
       <div className="space-y-2">
         <h2 className="text-sm font-semibold text-zinc-900">
           Mechanic Parts &amp; Damage Charges
@@ -587,9 +605,10 @@ export default function AdminDashboardPage() {
           </table>
         </div>
       </div>
+      )}
 
       {/* Audit Ledger + Medusa Sync Health */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className={isOperator ? "grid grid-cols-1 gap-6" : "grid grid-cols-1 gap-6 lg:grid-cols-2"}>
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-zinc-900">
@@ -666,6 +685,7 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
+        {!isOperator && (
         <div className="space-y-2">
           <h2 className="text-sm font-semibold text-zinc-900">
             Online Store Sync Status
@@ -729,6 +749,7 @@ export default function AdminDashboardPage() {
             </table>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

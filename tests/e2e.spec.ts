@@ -366,8 +366,8 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     ]);
     expect(download.suggestedFilename()).toMatch(/^lisco-stock-summary-.*\.csv$/);
 
-    // Verify 1-tap top-header Logout in AdminShell on Desktop
-    await page.getByRole("button", { name: "Logout" }).click();
+    // Verify sidebar Sign Out in AdminShell on Desktop
+    await page.getByRole("button", { name: "Sign Out" }).click();
     await page.waitForURL("**/login");
     const afterAdminLogout = await page.request.get("/api/auth/logout");
     expect(afterAdminLogout.status()).toBe(401);
@@ -407,11 +407,10 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     );
     expect(adminMobileOverflow).toBe(false);
 
-    // Verify Admin Mobile Bottom Quick-Action Bar & 1-tap header Logout are visible on 390x844
+    // Verify Admin Mobile Bottom Quick-Action Bar is visible on 390x844
     await expect(
       adminPage.getByRole("navigation", { name: /Mobile admin quick navigation/i })
     ).toBeVisible();
-    await expect(adminPage.getByRole("button", { name: "Logout" })).toBeVisible();
 
     // Check zero horizontal overflow across key admin mobile screens
     for (const mobileRoute of [

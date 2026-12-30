@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, hashPassword, requireRole } from "@/lib/auth";
+import {
+  MANAGER_OR_ADMIN_ROLES,
+  SUPER_ADMIN_ONLY,
+  hashPassword,
+  requireRole,
+} from "@/lib/auth";
 import { encryptSecret } from "@/lib/crypto";
 import { ConflictError, handleApiError, NotFoundError } from "@/lib/errors";
 import {
@@ -12,7 +17,22 @@ import {
 
 export async function GET() {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(MANAGER_OR_ADMIN_ROLES);
+    const isSuperAdmin = user.role === "SUPER_ADMIN";
+
+    if (!isSuperAdmin) {
+      const syncLogs = await prisma.medusaSyncLog.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        include: { warehouse: { select: { code: true } } },
+      });
+      return NextResponse.json({
+        warehouses: [],
+        users: [],
+        config: null,
+        syncLogs,
+      });
+    }
 
     const [warehouses, users, config, syncLogs] = await Promise.all([
       prisma.warehouse.findMany({ orderBy: { code: "asc" } }),
@@ -137,13 +157,11 @@ const retrySyncSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    const actor = await requireRole(["SUPER_ADMIN", "WAREHOUSE_MANAGER"]);
+    await requireRole(MANAGER_OR_ADMIN_ROLES);
     const body = await request.json();
 
     if (body.action === "CREATE_WAREHOUSE") {
-      if (actor.role !== "SUPER_ADMIN") {
-        await requireRole(["SUPER_ADMIN"]);
-      }
+      await requireRole(SUPER_ADMIN_ONLY);
       const data = createWarehouseSchema.parse(body);
       const code = data.code.trim().toUpperCase();
       const existing = await prisma.warehouse.findUnique({ where: { code } });

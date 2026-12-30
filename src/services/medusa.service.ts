@@ -344,6 +344,10 @@ export async function createProductInMedusaAndCache(params: {
   gstRate: number;
   unitPrice: number;
   uom: string;
+  productType?: "PRINTER" | "INK" | "SPARE_PART";
+  description?: string;
+  specifications?: Array<{ item: string; specification: string }>;
+  imageDataUrl?: string | null;
 }) {
   const sku = params.sku.trim().toUpperCase();
   const existing = await prisma.product.findUnique({ where: { sku } });
@@ -419,6 +423,10 @@ export async function createProductInMedusaAndCache(params: {
       gstRate: params.gstRate,
       unitPrice: params.unitPrice,
       uom: params.uom || "NOS",
+      productType: params.productType ?? "SPARE_PART",
+      description: params.description?.trim() || null,
+      specifications: params.specifications ?? undefined,
+      imageDataUrl: params.imageDataUrl || null,
       medusaProductId,
       medusaVariantId,
       medusaInventoryItemId,

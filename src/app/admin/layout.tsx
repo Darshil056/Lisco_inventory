@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { ADMIN_ROLES, getSessionUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
 import { AdminShell } from "@/components/admin/admin-shell";
 
 export default async function AdminLayout({
@@ -15,5 +16,20 @@ export default async function AdminLayout({
     redirect("/mechanic/tickets");
   }
 
-  return <AdminShell user={user}>{children}</AdminShell>;
+  let hydratedUser = user;
+  if (user.defaultWarehouseId && !user.defaultWarehouseCode) {
+    const wh = await prisma.warehouse.findUnique({
+      where: { id: user.defaultWarehouseId },
+      select: { code: true, name: true },
+    });
+    if (wh) {
+      hydratedUser = {
+        ...user,
+        defaultWarehouseCode: wh.code,
+        defaultWarehouseName: wh.name,
+      };
+    }
+  }
+
+  return <AdminShell user={hydratedUser}>{children}</AdminShell>;
 }

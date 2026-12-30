@@ -17,6 +17,7 @@ import {
   StickerItem,
   StickerPrintSheet,
 } from "@/components/admin/sticker-print-sheet";
+import { useAdminSession } from "@/components/admin/admin-session-context";
 import { StatusBadge } from "@/components/status-badge";
 
 interface WarehouseOpt {
@@ -41,8 +42,8 @@ interface TransferRow {
   isPartial: boolean;
   status: string;
   createdAt: string;
-  fromWarehouse: { code: string };
-  toWarehouse: { code: string };
+  fromWarehouse: { id?: string; code: string };
+  toWarehouse: { id?: string; code: string };
   sourceBox: { barcode: string };
   transitBox: { barcode: string; product: { sku: string; title: string } };
 }
@@ -50,6 +51,7 @@ interface TransferRow {
 const PAGE_SIZE = 20;
 
 export default function TransfersPage() {
+  const { scopedWarehouseId } = useAdminSession();
   const [warehouses, setWarehouses] = useState<WarehouseOpt[]>([]);
   const [activeBoxes, setActiveBoxes] = useState<ActiveBoxOpt[]>([]);
   const [transfers, setTransfers] = useState<TransferRow[]>([]);
@@ -94,7 +96,11 @@ export default function TransfersPage() {
       setInTransitCount(json.inTransitCount ?? 0);
       setReceivedCount(json.receivedCount ?? 0);
 
-      if (loadedWh.length >= 2) {
+      if (scopedWarehouseId) {
+        setFromWhId(scopedWarehouseId);
+        const other = loadedWh.find((w) => w.id !== scopedWarehouseId);
+        if (other) setToWhId((prev) => (prev && prev !== scopedWarehouseId ? prev : other.id));
+      } else if (loadedWh.length >= 2) {
         setFromWhId((prev) => prev || loadedWh[0].id);
         setToWhId((prev) => prev || loadedWh[1].id);
       } else if (loadedWh.length === 1) {
@@ -103,7 +109,7 @@ export default function TransfersPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Load error");
     }
-  }, [page, search, statusFilter]);
+  }, [page, scopedWarehouseId, search, statusFilter]);
 
   useEffect(() => {
     void loadTransfers();
@@ -228,9 +234,10 @@ export default function TransfersPage() {
                   <label className="text-xs font-medium text-zinc-600">From Warehouse</label>
                   <select
                     value={fromWhId}
+                    disabled={Boolean(scopedWarehouseId)}
                     onChange={(e) => setFromWhId(e.target.value)}
                     aria-label="Source Warehouse"
-                    className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base sm:text-sm"
+                    className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base sm:text-sm disabled:bg-zinc-100 disabled:text-zinc-600"
                   >
                     {warehouses.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -299,7 +306,7 @@ export default function TransfersPage() {
               <button
                 type="submit"
                 disabled={!boxId || fromWhId === toWhId || busyId !== null}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-violet-700 text-sm font-medium text-white hover:bg-violet-800 disabled:opacity-50"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-blue-700 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
               >
                 <ArrowLeftRight className="h-4 w-4" />
                 {busyId === "initiate"
@@ -347,7 +354,7 @@ export default function TransfersPage() {
               setPage(0);
             }}
           >
-            <TabsList className="h-auto flex-wrap">
+            <TabsList>
               <TabsTrigger value="ALL" className="min-h-11">
                 All ({inTransitCount + receivedCount})
               </TabsTrigger>
@@ -415,7 +422,8 @@ export default function TransfersPage() {
                       <strong className="text-sm">{tr.qty}</strong>
                     </div>
                   </div>
-                  {tr.status === "IN_TRANSIT" && (
+                  {tr.status === "IN_TRANSIT" &&
+                    (!scopedWarehouseId || tr.toWarehouse.id === scopedWarehouseId) && (
                     <button
                       type="button"
                       disabled={busyId !== null}
@@ -426,6 +434,13 @@ export default function TransfersPage() {
                       {busyId === `recv-${tr.id}` ? "Receiving..." : "Receive"}
                     </button>
                   )}
+                  {tr.status === "IN_TRANSIT" &&
+                    scopedWarehouseId &&
+                    tr.toWarehouse.id !== scopedWarehouseId && (
+                      <p className="text-center text-[11px] font-medium text-amber-700">
+                        Awaiting {tr.toWarehouse.code}
+                      </p>
+                    )}
                 </CardContent>
               </Card>
             ))
@@ -482,15 +497,21 @@ export default function TransfersPage() {
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       {tr.status === "IN_TRANSIT" ? (
-                        <button
-                          type="button"
-                          disabled={busyId !== null}
-                          onClick={() => void handleReceive({ transferId: tr.id })}
-                          className="inline-flex min-h-9 items-center gap-1 rounded-md bg-emerald-700 px-3 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          {busyId === `recv-${tr.id}` ? "Receiving..." : "Receive"}
-                        </button>
+                        !scopedWarehouseId || tr.toWarehouse.id === scopedWarehouseId ? (
+                          <button
+                            type="button"
+                            disabled={busyId !== null}
+                            onClick={() => void handleReceive({ transferId: tr.id })}
+                            className="inline-flex min-h-9 items-center gap-1 rounded-md bg-emerald-700 px-3 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {busyId === `recv-${tr.id}` ? "Receiving..." : "Receive"}
+                          </button>
+                        ) : (
+                          <span className="text-xs font-medium text-amber-700">
+                            Awaiting {tr.toWarehouse.code}
+                          </span>
+                        )
                       ) : (
                         <span className="text-xs text-zinc-400">Completed</span>
                       )}

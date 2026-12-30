@@ -13,6 +13,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BarcodeScanner } from "@/components/admin/barcode-scanner";
+import { useAdminSession } from "@/components/admin/admin-session-context";
 import { StatusBadge } from "@/components/status-badge";
 import { formatInr } from "@/lib/utils";
 
@@ -33,6 +34,7 @@ interface CustodyRow {
 }
 
 function MechanicReturnsContent() {
+  const { isManagerOrAdmin } = useAdminSession();
   const searchParams = useSearchParams();
   const queryBarcode = (searchParams.get("barcode") || "").trim().toUpperCase();
 
@@ -322,56 +324,60 @@ function MechanicReturnsContent() {
                         </button>
                       </div>
 
-                      {/* Sold via Verified Invoice */}
-                      <div className="flex gap-1.5">
-                        <input
-                          value={invoiceMap[item.id] ?? ""}
-                          onChange={(e) =>
-                            setInvoiceMap((m) => ({
-                              ...m,
-                              [item.id]: e.target.value,
-                            }))
-                          }
-                          placeholder="INV/26-27/0001"
-                          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-base uppercase sm:text-xs"
-                        />
-                        <button
-                          type="button"
-                          disabled={busyId !== null}
-                          onClick={() => void reconcile(item, "RECONCILE_SOLD")}
-                          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md bg-indigo-700 px-3 text-xs font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
-                        >
-                          <Receipt className="h-3.5 w-3.5" />
-                          {busyId === `RECONCILE_SOLD-${item.id}` ? "..." : "Sold"}
-                        </button>
-                      </div>
+                      {/* Sold via Verified Invoice (Manager / Admin only) */}
+                      {isManagerOrAdmin && (
+                        <div className="flex gap-1.5">
+                          <input
+                            value={invoiceMap[item.id] ?? ""}
+                            onChange={(e) =>
+                              setInvoiceMap((m) => ({
+                                ...m,
+                                [item.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="INV/26-27/0001"
+                            className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-base uppercase sm:text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={busyId !== null}
+                            onClick={() => void reconcile(item, "RECONCILE_SOLD")}
+                            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md bg-indigo-700 px-3 text-xs font-medium text-white hover:bg-indigo-800 disabled:opacity-50"
+                          >
+                            <Receipt className="h-3.5 w-3.5" />
+                            {busyId === `RECONCILE_SOLD-${item.id}` ? "..." : "Sold"}
+                          </button>
+                        </div>
+                      )}
 
-                      {/* Lost / Damaged Penalty */}
-                      <div className="flex gap-1.5">
-                        <input
-                          type="number"
-                          min={0}
-                          value={penaltyMap[item.id] ?? item.product.unitPrice}
-                          onChange={(e) =>
-                            setPenaltyMap((m) => ({
-                              ...m,
-                              [item.id]: e.target.value,
-                            }))
-                          }
-                          placeholder="Penalty ₹"
-                          aria-label={`Penalty Amount for ${item.ticket.ticketNo}`}
-                          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-base sm:text-xs"
-                        />
-                        <button
-                          type="button"
-                          disabled={busyId !== null}
-                          onClick={() => void reconcile(item, "MARK_DAMAGED")}
-                          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md bg-rose-700 px-3 text-xs font-medium text-white hover:bg-rose-800 disabled:opacity-50"
-                        >
-                          <AlertTriangle className="h-3.5 w-3.5" />
-                          {busyId === `MARK_DAMAGED-${item.id}` ? "..." : "Lost"}
-                        </button>
-                      </div>
+                      {/* Lost / Damaged Penalty (Manager / Admin only) */}
+                      {isManagerOrAdmin && (
+                        <div className="flex gap-1.5">
+                          <input
+                            type="number"
+                            min={0}
+                            value={penaltyMap[item.id] ?? item.product.unitPrice}
+                            onChange={(e) =>
+                              setPenaltyMap((m) => ({
+                                ...m,
+                                [item.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Penalty ₹"
+                            aria-label={`Penalty Amount for ${item.ticket.ticketNo}`}
+                            className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-base sm:text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={busyId !== null}
+                            onClick={() => void reconcile(item, "MARK_DAMAGED")}
+                            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md bg-rose-700 px-3 text-xs font-medium text-white hover:bg-rose-800 disabled:opacity-50"
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            {busyId === `MARK_DAMAGED-${item.id}` ? "..." : "Lost"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>

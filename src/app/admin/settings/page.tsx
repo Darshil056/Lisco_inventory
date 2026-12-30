@@ -406,7 +406,7 @@ export default function AdminSettingsPage() {
       </div>
 
       <Tabs defaultValue="warehouses" className="space-y-4">
-        <TabsList className="flex flex-wrap h-auto gap-1">
+        <TabsList>
           <TabsTrigger value="warehouses" className="min-h-10">Warehouses</TabsTrigger>
           <TabsTrigger value="users" className="min-h-10">Staff &amp; Mechanics</TabsTrigger>
           <TabsTrigger value="medusa" className="min-h-10">Store &amp; GST Details</TabsTrigger>

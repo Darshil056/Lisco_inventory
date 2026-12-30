@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import {
   Download,
+  Eye,
   FileDown,
   Printer,
   RefreshCw,
@@ -12,6 +13,11 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  ProductReviewData,
+  ProductReviewDialog,
+  ProductSpecRow,
+} from "@/components/admin/product-review-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { formatInr } from "@/lib/utils";
 
@@ -26,6 +32,14 @@ interface StockSummaryRow {
   warehouseName: string;
   sku: string;
   title: string;
+  productType?: string;
+  hsn?: string;
+  gstRate?: number;
+  unitPrice?: number;
+  uom?: string;
+  description?: string | null;
+  specifications?: ProductSpecRow[] | null;
+  imageDataUrl?: string | null;
   boxes: number;
   available: number;
   reservedMechanic: number;
@@ -43,8 +57,19 @@ interface BoxInventoryRow {
   warehouseCode: string;
   sku: string;
   title: string;
+  productType?: string;
+  hsn?: string;
+  gstRate?: number;
+  unitPrice?: number;
+  uom?: string;
+  description?: string | null;
+  specifications?: ProductSpecRow[] | null;
+  imageDataUrl?: string | null;
   initialQty: number;
   availableQty: number;
+  reservedMechanicQty?: number;
+  reservedOrderQty?: number;
+  inTransitQty?: number;
   lockedQty: number;
   soldQty: number;
   damagedQty: number;
@@ -133,6 +158,7 @@ export default function AdminReportsPage() {
   const [sourceType, setSourceType] = useState("ALL");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [reviewProd, setReviewProd] = useState<ProductReviewData | null>(null);
 
   const [stockSummary, setStockSummary] = useState<StockSummaryRow[]>([]);
   const [boxInventory, setBoxInventory] = useState<BoxInventoryRow[]>([]);
@@ -443,7 +469,7 @@ export default function AdminReportsPage() {
         onValueChange={(v) => setActiveTab(v as ReportTab)}
         className="space-y-4"
       >
-        <TabsList className="no-print flex-wrap h-auto gap-1">
+        <TabsList className="no-print">
           <TabsTrigger value="stock" className="min-h-11">
             Stock Summary ({stockSummary.length})
           </TabsTrigger>
@@ -511,12 +537,13 @@ export default function AdminReportsPage() {
                   <th className="px-3 py-2.5 text-right font-semibold">Sold</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Damaged</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Stock Value</th>
+                  <th className="no-print px-3 py-2.5 text-right font-semibold">Review</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200">
                 {stockSummary.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="px-4 py-8 text-center text-zinc-500">
+                    <td colSpan={11} className="px-4 py-8 text-center text-zinc-500">
                       No stock summary rows match filters.
                     </td>
                   </tr>
@@ -539,6 +566,39 @@ export default function AdminReportsPage() {
                       <td className="px-3 py-2 text-right font-mono tabular-nums">{r.damaged}</td>
                       <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
                         {formatInr(r.availableValueInr)}
+                      </td>
+                      <td className="no-print px-3 py-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReviewProd({
+                              sku: r.sku,
+                              title: r.title,
+                              productType: r.productType,
+                              hsn: r.hsn,
+                              gstRate: r.gstRate,
+                              unitPrice: r.unitPrice,
+                              uom: r.uom,
+                              description: r.description,
+                              specifications: r.specifications,
+                              imageDataUrl: r.imageDataUrl,
+                              stock: {
+                                boxes: r.boxes,
+                                available: r.available,
+                                reservedMechanic: r.reservedMechanic,
+                                reservedOrder: r.reservedOrder,
+                                inTransit: r.inTransit,
+                                sold: r.sold,
+                                damaged: r.damaged,
+                              },
+                            })
+                          }
+                          aria-label={`Review ${r.sku}`}
+                          className="inline-flex min-h-8 items-center gap-1 rounded border border-zinc-300 bg-white px-2 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                        >
+                          <Eye className="h-3.5 w-3.5 text-blue-700" />
+                          View
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -592,6 +652,7 @@ export default function AdminReportsPage() {
                   <th className="px-3 py-2.5 text-right font-semibold">Sold</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Damaged</th>
                   <th className="px-3 py-2.5 font-semibold">Status</th>
+                  <th className="no-print px-3 py-2.5 text-right font-semibold">Review</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200">
@@ -617,6 +678,39 @@ export default function AdminReportsPage() {
                     <td className="px-3 py-2 text-right font-mono tabular-nums">{b.damagedQty}</td>
                     <td className="px-3 py-2">
                       <StatusBadge status={b.status} />
+                    </td>
+                    <td className="no-print px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReviewProd({
+                            sku: b.sku,
+                            title: b.title,
+                            productType: b.productType,
+                            hsn: b.hsn,
+                            gstRate: b.gstRate,
+                            unitPrice: b.unitPrice,
+                            uom: b.uom,
+                            description: b.description,
+                            specifications: b.specifications,
+                            imageDataUrl: b.imageDataUrl,
+                            stock: {
+                              initial: b.initialQty,
+                              available: b.availableQty,
+                              reservedMechanic: b.reservedMechanicQty ?? 0,
+                              reservedOrder: b.reservedOrderQty ?? 0,
+                              inTransit: b.inTransitQty ?? 0,
+                              sold: b.soldQty,
+                              damaged: b.damagedQty,
+                            },
+                          })
+                        }
+                        aria-label={`Review ${b.sku}`}
+                        className="inline-flex min-h-8 items-center gap-1 rounded border border-zinc-300 bg-white px-2 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                      >
+                        <Eye className="h-3.5 w-3.5 text-blue-700" />
+                        View
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -859,6 +953,11 @@ export default function AdminReportsPage() {
           </div>
         </TabsContent>
       </Tabs>
+      <ProductReviewDialog
+        product={reviewProd}
+        open={Boolean(reviewProd)}
+        onOpenChange={(o) => !o && setReviewProd(null)}
+      />
     </div>
   );
 }

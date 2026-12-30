@@ -554,7 +554,7 @@ export default function InvoicesGatekeeperPage() {
       </div>
 
       <Tabs defaultValue="billing" className="no-print space-y-4">
-        <TabsList className="flex-wrap h-auto gap-1">
+        <TabsList>
           <TabsTrigger value="billing" className="min-h-10">
             Mechanic Billing Requests ({billingReqs.length})
           </TabsTrigger>

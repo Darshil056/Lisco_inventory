@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { BoxStatus, InvoiceSourceType } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, requireRole } from "@/lib/auth";
+import {
+  MANAGER_OR_ADMIN_ROLES,
+  requireRole,
+  requireWarehouseScope,
+} from "@/lib/auth";
 import { handleApiError } from "@/lib/errors";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(MANAGER_OR_ADMIN_ROLES);
 
     const sp = request.nextUrl.searchParams;
-    const warehouseId = sp.get("warehouseId")?.trim() || undefined;
+    const requestedWhId = sp.get("warehouseId")?.trim() || undefined;
+    const scopedWarehouseId = requireWarehouseScope(user, requestedWhId);
+    const warehouseId = scopedWarehouseId ?? requestedWhId;
     const search = sp.get("search")?.trim() || "";
     const searchUpper = search.toUpperCase();
     const sourceTypeParam = sp.get("sourceType")?.trim().toUpperCase() || "ALL";
@@ -34,7 +40,10 @@ export async function GET(request: NextRequest) {
       invoices,
       movements,
     ] = await Promise.all([
-      prisma.warehouse.findMany({ orderBy: { code: "asc" } }),
+      prisma.warehouse.findMany({
+        where: scopedWarehouseId ? { id: scopedWarehouseId } : undefined,
+        orderBy: { code: "asc" },
+      }),
       prisma.product.findMany({ orderBy: { sku: "asc" } }),
       prisma.user.findMany({
         where: { role: "MECHANIC" },
@@ -165,6 +174,14 @@ export async function GET(request: NextRequest) {
           warehouseName: wh.name,
           sku: prod.sku,
           title: prod.title,
+          productType: prod.productType,
+          hsn: prod.hsn,
+          gstRate: Number(prod.gstRate),
+          unitPrice,
+          uom: prod.uom,
+          description: prod.description,
+          specifications: prod.specifications,
+          imageDataUrl: prod.imageDataUrl,
           boxes: g._count._all,
           available,
           reservedMechanic: g._sum.reservedMechanicQty ?? 0,
@@ -180,20 +197,34 @@ export async function GET(request: NextRequest) {
         `${a.warehouseCode}:${a.sku}`.localeCompare(`${b.warehouseCode}:${b.sku}`)
       );
 
-    const boxInventory = boxes.map((b) => ({
-      id: b.id,
-      barcode: b.barcode,
-      lotNo: b.lotNo || "",
-      warehouseCode: b.warehouse.code,
-      sku: b.product.sku,
-      title: b.product.title,
-      initialQty: b.initialQty,
-      availableQty: b.availableQty,
-      lockedQty: b.reservedMechanicQty + b.reservedOrderQty + b.inTransitQty,
-      soldQty: b.soldQty,
-      damagedQty: b.damagedQty,
-      status: b.status as BoxStatus,
-    }));
+    const boxInventory = boxes.map((b) => {
+      const prod = prodMap.get(b.productId);
+      return {
+        id: b.id,
+        barcode: b.barcode,
+        lotNo: b.lotNo || "",
+        warehouseCode: b.warehouse.code,
+        sku: b.product.sku,
+        title: b.product.title,
+        productType: prod?.productType ?? "SPARE_PART",
+        hsn: prod?.hsn ?? "",
+        gstRate: Number(prod?.gstRate ?? 0),
+        unitPrice: Number(prod?.unitPrice ?? 0),
+        uom: prod?.uom ?? "NOS",
+        description: prod?.description ?? null,
+        specifications: prod?.specifications ?? null,
+        imageDataUrl: prod?.imageDataUrl ?? null,
+        initialQty: b.initialQty,
+        availableQty: b.availableQty,
+        reservedMechanicQty: b.reservedMechanicQty,
+        reservedOrderQty: b.reservedOrderQty,
+        inTransitQty: b.inTransitQty,
+        lockedQty: b.reservedMechanicQty + b.reservedOrderQty + b.inTransitQty,
+        soldQty: b.soldQty,
+        damagedQty: b.damagedQty,
+        status: b.status as BoxStatus,
+      };
+    });
 
     const mechanicCustody = custodyGroups
       .map((g) => {

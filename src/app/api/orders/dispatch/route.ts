@@ -2,7 +2,13 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, requireRole } from "@/lib/auth";
+import {
+  ADMIN_ROLES,
+  MANAGER_OR_ADMIN_ROLES,
+  getScopedWarehouseId,
+  requireRole,
+  requireWarehouseScope,
+} from "@/lib/auth";
 import { handleApiError } from "@/lib/errors";
 import {
   cancelSalesOrderLock,
@@ -13,10 +19,12 @@ import { finalizeOrderSalesInvoice } from "@/services/invoice.service";
 
 export async function GET() {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(ADMIN_ROLES);
+    const scopedWarehouseId = getScopedWarehouseId(user);
 
     const [orders, warehouses, products, activeBoxes] = await Promise.all([
       prisma.salesOrder.findMany({
+        where: scopedWarehouseId ? { warehouseId: scopedWarehouseId } : undefined,
         orderBy: { createdAt: "desc" },
         take: 40,
         include: {
@@ -37,12 +45,18 @@ export async function GET() {
         },
       }),
       prisma.warehouse.findMany({
-        where: { isActive: true },
+        where: {
+          isActive: true,
+          ...(scopedWarehouseId ? { id: scopedWarehouseId } : {}),
+        },
         orderBy: { code: "asc" },
       }),
       prisma.product.findMany({ orderBy: { sku: "asc" } }),
       prisma.boxBatch.findMany({
-        where: { status: "ACTIVE" },
+        where: {
+          status: "ACTIVE",
+          ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
+        },
         include: {
           warehouse: { select: { id: true, code: true } },
           product: { select: { id: true, sku: true, title: true } },
@@ -117,6 +131,8 @@ export async function POST(request: NextRequest) {
     const parsed = orderActionSchema.parse(body);
 
     if (parsed.action === "CREATE_ORDER") {
+      await requireRole(MANAGER_OR_ADMIN_ROLES);
+      requireWarehouseScope(actor, parsed.warehouseId);
       const order = await createAndLockSalesOrder({
         medusaOrderId: `med_ord_${crypto.randomUUID()}`,
         orderNumber: parsed.orderNumber,
@@ -133,6 +149,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (parsed.action === "CANCEL_ORDER") {
+      await requireRole(MANAGER_OR_ADMIN_ROLES);
+      const existingOrder = await prisma.salesOrder.findUnique({
+        where: { id: parsed.salesOrderId },
+        select: { warehouseId: true },
+      });
+      if (existingOrder) requireWarehouseScope(actor, existingOrder.warehouseId);
       const order = await cancelSalesOrderLock({
         salesOrderId: parsed.salesOrderId,
         actorId: actor.userId,
@@ -141,6 +163,11 @@ export async function POST(request: NextRequest) {
     }
 
     if (parsed.action === "PACK_ORDER") {
+      const existingOrder = await prisma.salesOrder.findUnique({
+        where: { id: parsed.salesOrderId },
+        select: { warehouseId: true },
+      });
+      if (existingOrder) requireWarehouseScope(actor, existingOrder.warehouseId);
       const order = await packOrderWithTracking({
         salesOrderId: parsed.salesOrderId,
         courierName: parsed.courierName,
@@ -151,6 +178,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ order });
     }
 
+    await requireRole(MANAGER_OR_ADMIN_ROLES);
+    const existingOrder = await prisma.salesOrder.findUnique({
+      where: { id: parsed.salesOrderId },
+      select: { warehouseId: true },
+    });
+    if (existingOrder) requireWarehouseScope(actor, existingOrder.warehouseId);
     const invoice = await finalizeOrderSalesInvoice({
       salesOrderId: parsed.salesOrderId,
       courierName: parsed.courierName,

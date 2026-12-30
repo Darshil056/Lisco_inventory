@@ -1,23 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, requireRole } from "@/lib/auth";
+import {
+  ADMIN_ROLES,
+  MANAGER_OR_ADMIN_ROLES,
+  getScopedWarehouseId,
+  requireRole,
+  requireWarehouseScope,
+} from "@/lib/auth";
 import { handleApiError } from "@/lib/errors";
 import { decideAndIssuePartRequest } from "@/services/mechanic.service";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(ADMIN_ROLES);
+    const scopedWarehouseId = getScopedWarehouseId(user);
     const view = (
       request.nextUrl.searchParams.get("view") || "ALL"
     ).toUpperCase();
 
-    const requestWhere =
-      view === "OPEN"
+    const requestWhere = {
+      ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
+      ...(view === "OPEN"
         ? { status: "PENDING" as const }
         : view === "RECONCILED"
-        ? { status: { in: ["ISSUED", "RECONCILED", "REJECTED"] as ("ISSUED" | "RECONCILED" | "REJECTED")[] } }
-        : undefined;
+        ? {
+            status: {
+              in: ["ISSUED", "RECONCILED", "REJECTED"] as (
+                | "ISSUED"
+                | "RECONCILED"
+                | "REJECTED"
+              )[],
+            },
+          }
+        : {}),
+    };
 
     const [requests, tickets, mechanics, warehouses, products, activeBoxes] =
       await Promise.all([
@@ -34,6 +51,7 @@ export async function GET(request: NextRequest) {
           },
         }),
         prisma.serviceTicket.findMany({
+          where: scopedWarehouseId ? { warehouseId: scopedWarehouseId } : undefined,
           orderBy: { createdAt: "desc" },
           take: 30,
           include: {
@@ -47,12 +65,19 @@ export async function GET(request: NextRequest) {
           orderBy: { name: "asc" },
         }),
         prisma.warehouse.findMany({
-          where: { isActive: true },
+          where: {
+            isActive: true,
+            ...(scopedWarehouseId ? { id: scopedWarehouseId } : {}),
+          },
           orderBy: { code: "asc" },
         }),
         prisma.product.findMany({ orderBy: { sku: "asc" } }),
         prisma.boxBatch.findMany({
-          where: { status: "ACTIVE", availableQty: { gt: 0 } },
+          where: {
+            status: "ACTIVE",
+            availableQty: { gt: 0 },
+            ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
+          },
           include: {
             warehouse: { select: { code: true } },
             product: { select: { sku: true, title: true } },
@@ -109,6 +134,8 @@ export async function POST(request: NextRequest) {
     const parsed = requestDecisionSchema.parse(body);
 
     if (parsed.action === "CREATE_TICKET") {
+      await requireRole(MANAGER_OR_ADMIN_ROLES);
+      requireWarehouseScope(actor, parsed.warehouseId);
       const ticket = await prisma.$transaction(async (tx) => {
         const year = new Date().getFullYear();
         const prefix = `TKT-${year}-`;
@@ -142,6 +169,12 @@ export async function POST(request: NextRequest) {
       });
       return NextResponse.json({ ticket }, { status: 201 });
     }
+
+    const existingReq = await prisma.mechanicPartRequest.findUnique({
+      where: { id: parsed.requestId },
+      select: { warehouseId: true },
+    });
+    if (existingReq) requireWarehouseScope(actor, existingReq.warehouseId);
 
     const result = await decideAndIssuePartRequest({
       requestId: parsed.requestId,

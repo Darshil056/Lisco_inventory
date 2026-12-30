@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
   BarChart3,
   Barcode,
+  ChevronDown,
   ClipboardCheck,
   ExternalLink,
   FileText,
@@ -39,8 +40,15 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { BarcodeScanner } from "@/components/admin/barcode-scanner";
+import { AdminSessionProvider } from "@/components/admin/admin-session-context";
 import { StatusBadge } from "@/components/status-badge";
 import type { SessionPayload } from "@/lib/session";
+
+const OPERATOR_HIDDEN_ROUTES = new Set([
+  "/admin/invoices",
+  "/admin/reports",
+  "/admin/settings",
+]);
 
 const NAV_GROUPS = [
   {
@@ -70,12 +78,20 @@ const NAV_GROUPS = [
   },
 ];
 
-const MOBILE_ADMIN_TABS = [
+const MOBILE_MANAGER_TABS = [
   { href: "/admin/dashboard", label: "Home", icon: Home },
   { href: "/admin/inventory/scanner", label: "Scan", icon: Barcode },
   { href: "/admin/orders", label: "Orders", icon: ShoppingCart },
   { href: "/admin/transfers", label: "Transfers", icon: ArrowLeftRight },
   { href: "/admin/invoices", label: "Invoices", icon: FileText },
+];
+
+const MOBILE_OPERATOR_TABS = [
+  { href: "/admin/dashboard", label: "Home", icon: Home },
+  { href: "/admin/inventory/scanner", label: "Scan", icon: Barcode },
+  { href: "/admin/inventory/incoming", label: "Intake", icon: PackagePlus },
+  { href: "/admin/transfers", label: "Transfers", icon: ArrowLeftRight },
+  { href: "/admin/orders", label: "Orders", icon: ShoppingCart },
 ];
 
 interface QuickScanBox {
@@ -94,6 +110,24 @@ interface QuickScanBox {
   product: { sku: string; title: string };
 }
 
+function getUserInitials(name: string): string {
+  const cleaned = name.replace(/\(.*?\)/g, "").trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getFriendlyRoleLabel(role: string): string {
+  const map: Record<string, string> = {
+    SUPER_ADMIN: "Super Admin",
+    WAREHOUSE_MANAGER: "Warehouse Manager",
+    INVENTORY_OPERATOR: "Warehouse Operator",
+    MECHANIC: "Mechanic",
+  };
+  return map[role] ?? role.replace(/_/g, " ");
+}
+
 export function AdminShell({
   user,
   children,
@@ -105,8 +139,22 @@ export function AdminShell({
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
+      }
+    }
+    if (profileOpen) {
+      document.addEventListener("mousedown", handleOutside);
+      return () => document.removeEventListener("mousedown", handleOutside);
+    }
+  }, [profileOpen]);
 
   // Global Quick Scan modal state
   const [quickScanOpen, setQuickScanOpen] = useState(false);
@@ -190,10 +238,25 @@ export function AdminShell({
     }
   }
 
+  const isOperator = user.role === "INVENTORY_OPERATOR";
+  const isSuperAdmin = user.role === "SUPER_ADMIN";
+  const scopedWarehouseCode = isSuperAdmin ? null : user.defaultWarehouseCode || null;
+  const warehouseScopeLabel = scopedWarehouseCode
+    ? `${scopedWarehouseCode} ONLY`
+    : "ALL WAREHOUSES";
+  const mobileTabs = isOperator ? MOBILE_OPERATOR_TABS : MOBILE_MANAGER_TABS;
+
+  const visibleNavGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) =>
+      isOperator ? !OPERATOR_HIDDEN_ROUTES.has(item.href) : true
+    ),
+  })).filter((group) => group.items.length > 0);
+
   const navContent = (onNavigate?: () => void) => (
-    <div className="flex flex-1 flex-col justify-between py-4">
-      <div className="space-y-5 px-2.5">
-        {NAV_GROUPS.map((group) => (
+    <div className="flex min-h-0 flex-1 flex-col py-3">
+      <div className="flex-1 space-y-5 overflow-y-auto px-2.5">
+        {visibleNavGroups.map((group) => (
           <div key={group.label} className="space-y-1">
             {!collapsed && (
               <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
@@ -240,7 +303,7 @@ export function AdminShell({
         ))}
       </div>
 
-      <div className="border-t border-zinc-200 px-2.5 pt-3">
+      <div className="shrink-0 border-t border-zinc-200 px-2.5 pt-2.5">
         <button
           type="button"
           onClick={handleLogout}
@@ -254,24 +317,28 @@ export function AdminShell({
   );
 
   return (
-    <div className="flex min-h-screen w-full overflow-x-hidden bg-zinc-50 text-zinc-950">
+    <AdminSessionProvider user={user}>
+    <div className="flex min-h-screen w-full overflow-x-hidden bg-zinc-50 text-zinc-950 md:h-screen md:overflow-hidden print:h-auto print:overflow-visible">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          "no-print hidden shrink-0 flex-col border-r border-zinc-200 bg-white transition-all md:flex",
+          "no-print hidden shrink-0 flex-col border-r border-zinc-200 bg-white transition-all md:flex md:h-screen",
           collapsed ? "w-16" : "w-60"
         )}
       >
-        <div className="flex h-14 items-center justify-between border-b border-zinc-200 px-3">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 px-3">
           {!collapsed && (
             <Link
               href="/admin/dashboard"
-              className="flex items-center gap-2 font-semibold tracking-tight text-zinc-950"
+              className="flex items-center px-1"
+              aria-label="Lisco Inventory Home"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-700 text-xs font-bold text-white">
-                L
-              </span>
-              <span className="text-sm">Lisco Inventory</span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/lisco-logo.png"
+                alt="LISCO"
+                className="h-8 w-auto object-contain"
+              />
             </Link>
           )}
           <button
@@ -291,7 +358,7 @@ export function AdminShell({
       </aside>
 
       {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col md:h-screen md:overflow-hidden print:h-auto print:overflow-visible">
         {isPending && (
           <div
             aria-label="Navigating"
@@ -300,7 +367,7 @@ export function AdminShell({
             <div className="h-full w-1/2 animate-pulse bg-blue-700" />
           </div>
         )}
-        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-zinc-200 bg-white px-3 sm:px-6">
+        <header className="no-print shrink-0 sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-zinc-200 bg-white px-3 sm:px-6">
           <div className="flex items-center gap-2">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
@@ -314,7 +381,14 @@ export function AdminShell({
               </SheetTrigger>
               <SheetContent side="left" className="w-72 p-0">
                 <SheetHeader className="border-b border-zinc-200 px-4 py-3 text-left">
-                  <SheetTitle className="text-base">Lisco Operations</SheetTitle>
+                  <SheetTitle className="flex items-center">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/lisco-logo.png"
+                      alt="LISCO"
+                      className="h-8 w-auto object-contain"
+                    />
+                  </SheetTitle>
                 </SheetHeader>
                 {navContent(() => setMobileOpen(false))}
               </SheetContent>
@@ -323,50 +397,115 @@ export function AdminShell({
             <button
               type="button"
               onClick={() => setQuickScanOpen(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="inline-flex h-10 items-center gap-1.5 rounded-md bg-blue-700 px-3.5 text-xs font-semibold text-white hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 sm:h-9"
             >
-              <Barcode className="h-4 w-4" />
+              <Barcode className="h-4 w-4 shrink-0" />
               <span>Quick Scan</span>
             </button>
 
             <Link
               href="/admin/inventory/scanner"
-              className="hidden sm:inline-flex min-h-11 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3.5 text-xs font-semibold text-blue-800 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <span>Scan Box</span>
             </Link>
+
+            <span
+              className={cn(
+                "inline-flex h-7 items-center rounded-full border px-2.5 text-[10px] font-semibold tracking-wide uppercase",
+                scopedWarehouseCode
+                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
+              )}
+            >
+              {warehouseScopeLabel}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="hidden text-right sm:block">
-              <p className="text-xs font-medium text-zinc-900">{user.name}</p>
-              <p className="text-[11px] text-zinc-500">{user.email}</p>
-            </div>
-            <span className="hidden sm:inline-flex">
-              <StatusBadge status={user.role} />
-            </span>
+          <div ref={profileRef} className="relative shrink-0">
             <button
               type="button"
-              onClick={handleLogout}
-              aria-label="Logout"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              onClick={() => setProfileOpen((v) => !v)}
+              aria-expanded={profileOpen}
+              aria-haspopup="menu"
+              className="flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-2 py-1.5 text-left transition hover:border-zinc-300 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
-              <LogOut className="h-4 w-4 shrink-0" />
-              <span>Logout</span>
+              <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-xs font-semibold text-blue-700">
+                {getUserInitials(user.name)}
+                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
+              </div>
+              <div className="hidden leading-tight sm:block">
+                <p className="text-xs font-semibold text-zinc-900">
+                  {user.name.replace(/\(.*?\)/g, "").trim()}
+                </p>
+                <p className="text-[11px] font-medium text-blue-700">
+                  {getFriendlyRoleLabel(user.role)}
+                </p>
+              </div>
+              <ChevronDown
+                className={cn(
+                  "hidden h-3.5 w-3.5 text-zinc-400 transition-transform sm:block",
+                  profileOpen && "rotate-180"
+                )}
+              />
             </button>
+
+            {profileOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-lg"
+              >
+                <div className="border-b border-zinc-100 bg-zinc-50/70 px-3.5 py-2.5">
+                  <p className="truncate text-xs font-semibold text-zinc-900">
+                    {user.name}
+                  </p>
+                  <p className="truncate text-[11px] text-zinc-500">
+                    {user.email}
+                  </p>
+                  <span className="mt-1.5 inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                    {getFriendlyRoleLabel(user.role)}
+                  </span>
+                </div>
+                <div className="p-1.5">
+                  <Link
+                    href="/admin/settings"
+                    role="menuitem"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950"
+                  >
+                    <Settings className="h-3.5 w-3.5 text-zinc-500" />
+                    Settings
+                  </Link>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      void handleLogout();
+                    }}
+                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Sign Out
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 pb-24 sm:p-6 md:pb-6">
-          {children}
-        </main>
+        <div className="flex-1 md:overflow-y-auto print:overflow-visible">
+          <main className="mx-auto w-full max-w-[1400px] p-4 pb-24 sm:p-6 md:pb-6">
+            {children}
+          </main>
+        </div>
 
         {/* Mobile Bottom Quick-Action Bar (<768px) */}
         <nav
           aria-label="Mobile admin quick navigation"
           className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-zinc-200 bg-white md:hidden"
         >
-          {MOBILE_ADMIN_TABS.map((tab) => {
+          {mobileTabs.map((tab) => {
             const Icon = tab.icon;
             const active = pathname === tab.href;
             const loadingThis = isPending && pendingHref === tab.href;
@@ -468,7 +607,7 @@ export function AdminShell({
                 ))}
               </div>
 
-              {quickBox.status !== "IN_TRANSIT" && (
+              {quickBox.status !== "IN_TRANSIT" && !isOperator && (
                 <form
                   onSubmit={handleQuickAdjust}
                   className="space-y-2.5 border-t border-zinc-200 pt-3"
@@ -540,10 +679,16 @@ export function AdminShell({
                   </button>
                 </form>
               )}
+              {quickBox.status !== "IN_TRANSIT" && isOperator && (
+                <p className="border-t border-zinc-200 pt-3 text-xs text-zinc-500">
+                  Stock adjustments require a Warehouse Manager or Super Admin.
+                </p>
+              )}
             </div>
           )}
         </DialogContent>
       </Dialog>
     </div>
+    </AdminSessionProvider>
   );
 }

@@ -2,8 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, requireRole } from "@/lib/auth";
-import { handleApiError } from "@/lib/errors";
+import {
+  ADMIN_ROLES,
+  getScopedWarehouseId,
+  requireRole,
+  requireWarehouseScope,
+} from "@/lib/auth";
+import { ForbiddenError, handleApiError, NotFoundError } from "@/lib/errors";
 import {
   initiateWarehouseTransfer,
   receiveWarehouseTransfer,
@@ -12,7 +17,8 @@ import { generateBoxStickerGraphics } from "@/services/pdf.service";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(ADMIN_ROLES);
+    const scopedWarehouseId = getScopedWarehouseId(user);
 
     const { searchParams } = request.nextUrl;
     const statusParam = (searchParams.get("status") || "ALL").toUpperCase();
@@ -24,23 +30,37 @@ export async function GET(request: NextRequest) {
     if (statusParam === "IN_TRANSIT" || statusParam === "RECEIVED") {
       where.status = statusParam;
     }
+    const scopeFilter: Prisma.WarehouseTransferWhereInput | undefined =
+      scopedWarehouseId
+        ? {
+            OR: [
+              { fromWarehouseId: scopedWarehouseId },
+              { toWarehouseId: scopedWarehouseId },
+            ],
+          }
+        : undefined;
+    const andFilters: Prisma.WarehouseTransferWhereInput[] = [];
+    if (scopeFilter) andFilters.push(scopeFilter);
     if (search) {
-      where.OR = [
-        { transferNo: { contains: search, mode: "insensitive" } },
-        { sourceBox: { barcode: { contains: search, mode: "insensitive" } } },
-        { transitBox: { barcode: { contains: search, mode: "insensitive" } } },
-        {
-          transitBox: {
-            product: { sku: { contains: search, mode: "insensitive" } },
+      andFilters.push({
+        OR: [
+          { transferNo: { contains: search, mode: "insensitive" } },
+          { sourceBox: { barcode: { contains: search, mode: "insensitive" } } },
+          { transitBox: { barcode: { contains: search, mode: "insensitive" } } },
+          {
+            transitBox: {
+              product: { sku: { contains: search, mode: "insensitive" } },
+            },
           },
-        },
-        {
-          transitBox: {
-            product: { title: { contains: search, mode: "insensitive" } },
+          {
+            transitBox: {
+              product: { title: { contains: search, mode: "insensitive" } },
+            },
           },
-        },
-      ];
+        ],
+      });
     }
+    if (andFilters.length > 0) where.AND = andFilters;
 
     const [
       warehouses,
@@ -55,7 +75,11 @@ export async function GET(request: NextRequest) {
         orderBy: { code: "asc" },
       }),
       prisma.boxBatch.findMany({
-        where: { status: "ACTIVE", availableQty: { gt: 0 } },
+        where: {
+          status: "ACTIVE",
+          availableQty: { gt: 0 },
+          ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
+        },
         include: {
           warehouse: { select: { id: true, code: true, name: true } },
           product: { select: { id: true, sku: true, title: true } },
@@ -81,8 +105,12 @@ export async function GET(request: NextRequest) {
         },
       }),
       prisma.warehouseTransfer.count({ where }),
-      prisma.warehouseTransfer.count({ where: { status: "IN_TRANSIT" } }),
-      prisma.warehouseTransfer.count({ where: { status: "RECEIVED" } }),
+      prisma.warehouseTransfer.count({
+        where: { status: "IN_TRANSIT", ...(scopeFilter ?? {}) },
+      }),
+      prisma.warehouseTransfer.count({
+        where: { status: "RECEIVED", ...(scopeFilter ?? {}) },
+      }),
     ]);
 
     return NextResponse.json({
@@ -120,6 +148,7 @@ export async function POST(request: NextRequest) {
     const parsed = transferSchema.parse(body);
 
     if (parsed.action === "INITIATE") {
+      requireWarehouseScope(actor, parsed.fromWarehouseId);
       const transfer = await initiateWarehouseTransfer({
         fromWarehouseId: parsed.fromWarehouseId,
         toWarehouseId: parsed.toWarehouseId,
@@ -141,6 +170,35 @@ export async function POST(request: NextRequest) {
         },
         { status: 201 }
       );
+    }
+
+    const scopedWarehouseId = getScopedWarehouseId(actor);
+    if (scopedWarehouseId) {
+      const candidate = parsed.transferId
+        ? await prisma.warehouseTransfer.findUnique({
+            where: { id: parsed.transferId },
+            select: { toWarehouseId: true },
+          })
+        : parsed.barcode
+        ? await prisma.warehouseTransfer.findFirst({
+            where: {
+              OR: [
+                { transferNo: parsed.barcode.trim().toUpperCase() },
+                { transitBox: { barcode: parsed.barcode.trim().toUpperCase() } },
+              ],
+            },
+            orderBy: { createdAt: "desc" },
+            select: { toWarehouseId: true },
+          })
+        : null;
+      if (!candidate) {
+        throw new NotFoundError("Transfer not found");
+      }
+      if (candidate.toWarehouseId !== scopedWarehouseId) {
+        throw new ForbiddenError(
+          "Only the destination warehouse can receive this transfer"
+        );
+      }
     }
 
     const received = await receiveWarehouseTransfer({

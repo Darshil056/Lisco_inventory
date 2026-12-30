@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAdminSession } from "@/components/admin/admin-session-context";
 import { StatusBadge } from "@/components/status-badge";
 
 interface PartRequestRow {
@@ -57,6 +58,7 @@ interface WarehouseOpt {
 }
 
 export default function MechanicRequestsAdminPage() {
+  const { isManagerOrAdmin } = useAdminSession();
   const [view, setView] = useState<"OPEN" | "RECONCILED" | "ALL">("OPEN");
   const [requests, setRequests] = useState<PartRequestRow[]>([]);
   const [activeBoxes, setActiveBoxes] = useState<ActiveBoxOpt[]>([]);
@@ -256,15 +258,17 @@ export default function MechanicRequestsAdminPage() {
         </div>
 
         <Dialog open={ticketOpen} onOpenChange={setTicketOpen}>
-          <DialogTrigger asChild>
-            <button
-              type="button"
-              className="inline-flex min-h-11 items-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800"
-            >
-              <Plus className="h-4 w-4" />
-              New Service Job
-            </button>
-          </DialogTrigger>
+          {isManagerOrAdmin && (
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800"
+              >
+                <Plus className="h-4 w-4" />
+                New Service Job
+              </button>
+            </DialogTrigger>
+          )}
           <DialogContent>
             <DialogHeader>
               <DialogTitle>New Service Job</DialogTitle>

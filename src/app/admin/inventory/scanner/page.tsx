@@ -19,6 +19,7 @@ import {
   StickerItem,
   StickerPrintSheet,
 } from "@/components/admin/sticker-print-sheet";
+import { useAdminSession } from "@/components/admin/admin-session-context";
 import { StatusBadge } from "@/components/status-badge";
 
 interface BoxDossier {
@@ -62,6 +63,7 @@ interface TicketOpt {
 }
 
 function ScannerContent() {
+  const { isManagerOrAdmin } = useAdminSession();
   const searchParams = useSearchParams();
   const initialBarcode = searchParams.get("barcode") || "";
 
@@ -373,18 +375,20 @@ function ScannerContent() {
                     4. Transfer Warehouse
                   </button>
 
-                  <button
-                    type="button"
-                    disabled={box.availableQty < 1 || box.status !== "ACTIVE"}
-                    onClick={() => {
-                      setActiveAction("DAMAGED");
-                      setDamageQty(1);
-                    }}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 text-sm font-medium text-rose-900 hover:bg-rose-100 disabled:opacity-40"
-                  >
-                    <AlertOctagon className="h-4 w-4" />
-                    5. Mark Damaged
-                  </button>
+                  {isManagerOrAdmin && (
+                    <button
+                      type="button"
+                      disabled={box.availableQty < 1 || box.status !== "ACTIVE"}
+                      onClick={() => {
+                        setActiveAction("DAMAGED");
+                        setDamageQty(1);
+                      }}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 text-sm font-medium text-rose-900 hover:bg-rose-100 disabled:opacity-40"
+                    >
+                      <AlertOctagon className="h-4 w-4" />
+                      5. Mark Damaged
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -395,20 +399,22 @@ function ScannerContent() {
                     6. Reprint Sticker
                   </button>
 
-                  <button
-                    type="button"
-                    disabled={box.status === "IN_TRANSIT"}
-                    onClick={() => {
-                      setActiveAction("ADJUST_STOCK");
-                      setAdjustMode("ADD");
-                      setAdjustValue(1);
-                      setAdjustLotNo(box.lotNo || "");
-                    }}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 text-sm font-medium text-blue-900 hover:bg-blue-100 disabled:opacity-40 sm:col-span-2 lg:col-span-3"
-                  >
-                    <SlidersHorizontal className="h-4 w-4" />
-                    Adjust Stock
-                  </button>
+                  {isManagerOrAdmin && (
+                    <button
+                      type="button"
+                      disabled={box.status === "IN_TRANSIT"}
+                      onClick={() => {
+                        setActiveAction("ADJUST_STOCK");
+                        setAdjustMode("ADD");
+                        setAdjustValue(1);
+                        setAdjustLotNo(box.lotNo || "");
+                      }}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 text-sm font-medium text-blue-900 hover:bg-blue-100 disabled:opacity-40 sm:col-span-2 lg:col-span-3"
+                    >
+                      <SlidersHorizontal className="h-4 w-4" />
+                      Adjust Stock
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -495,7 +501,7 @@ function ScannerContent() {
                   <button
                     type="submit"
                     disabled={actionBusy !== null}
-                    className="min-h-11 rounded-md bg-violet-700 px-4 text-sm font-medium text-white hover:bg-violet-800 disabled:opacity-50"
+                    className="min-h-11 rounded-md bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
                   >
                     {actionBusy === "TRANSFER" ? "Dispatching..." : "Dispatch Transfer"}
                   </button>

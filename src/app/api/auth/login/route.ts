@@ -20,6 +20,9 @@ export async function POST(request: NextRequest) {
 
     const user = await prisma.user.findUnique({
       where: { email: parsed.email.trim().toLowerCase() },
+      include: {
+        defaultWarehouse: { select: { id: true, code: true, name: true } },
+      },
     });
 
     if (!user || !user.isActive) {
@@ -38,6 +41,8 @@ export async function POST(request: NextRequest) {
       role: user.role,
       empCode: user.empCode,
       defaultWarehouseId: user.defaultWarehouseId,
+      defaultWarehouseCode: user.defaultWarehouse?.code ?? null,
+      defaultWarehouseName: user.defaultWarehouse?.name ?? null,
     });
 
     await setSessionCookie(token, request);
@@ -50,6 +55,8 @@ export async function POST(request: NextRequest) {
         role: user.role,
         empCode: user.empCode,
         defaultWarehouseId: user.defaultWarehouseId,
+        defaultWarehouseCode: user.defaultWarehouse?.code ?? null,
+        defaultWarehouseName: user.defaultWarehouse?.name ?? null,
       },
       redirectTo:
         user.role === "MECHANIC" ? "/mechanic/tickets" : "/admin/dashboard",

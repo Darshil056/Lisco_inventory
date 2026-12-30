@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { MapPin, Phone, PlusCircle, Wrench } from "lucide-react";
+import { MapPin, Phone, Wrench } from "lucide-react";
 import {
   Drawer,
   DrawerContent,
@@ -70,13 +70,6 @@ export default function MechanicTicketsPage() {
   useEffect(() => {
     void loadTickets();
   }, [loadTickets]);
-
-  function openRequestDrawer(ticket: TicketItem) {
-    setActiveTicket(ticket);
-    setRequestedQty(1);
-    setNotes("");
-    setDrawerOpen(true);
-  }
 
   async function handleSubmitPartRequest(e: React.FormEvent) {
     e.preventDefault();
@@ -173,17 +166,6 @@ export default function MechanicTicketsPage() {
                   {t.customerPhone}
                 </p>
               </div>
-
-              {t.status !== "CLOSED" && (
-                <button
-                  type="button"
-                  onClick={() => openRequestDrawer(t)}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800"
-                >
-                  <PlusCircle className="h-4 w-4" />
-                  Request Spare Parts
-                </button>
-              )}
             </div>
           ))}
         </div>

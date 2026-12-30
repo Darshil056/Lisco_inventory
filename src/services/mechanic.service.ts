@@ -32,10 +32,16 @@ export async function submitMechanicPartRequest(params: {
   if (ticket.mechanicId !== params.mechanicId) {
     throw new ForbiddenError("You can only request parts for your own assigned tickets");
   }
-  if (ticket.status === "CLOSED") {
-    throw new ConflictError("Cannot request parts for a closed ticket");
-  }
   if (!product) throw new NotFoundError("Product SKU not found");
+
+  // If the mechanic needs another part on a previously settled/closed ticket,
+  // reopen the ticket automatically so work can continue smoothly.
+  if (ticket.status === "CLOSED") {
+    await prisma.serviceTicket.update({
+      where: { id: ticket.id },
+      data: { status: "IN_PROGRESS", closedAt: null },
+    });
+  }
 
   // 0% stock impact until Admin approves & scans physical box
   return prisma.mechanicPartRequest.create({

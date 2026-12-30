@@ -1,14 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, requireRole } from "@/lib/auth";
+import {
+  ADMIN_ROLES,
+  requireRole,
+  requireWarehouseScope,
+} from "@/lib/auth";
 import { handleApiError } from "@/lib/errors";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(ADMIN_ROLES);
+    const isOperator = user.role === "INVENTORY_OPERATOR";
 
     const searchParams = request.nextUrl.searchParams;
-    const warehouseId = searchParams.get("warehouseId")?.trim() || undefined;
+    const requestedWhId = searchParams.get("warehouseId")?.trim() || undefined;
+    const scopedWarehouseId = requireWarehouseScope(user, requestedWhId);
+    const warehouseId = scopedWarehouseId ?? requestedWhId;
     const search = searchParams.get("search")?.trim().toUpperCase() || undefined;
     const ledgerTake = Math.min(
       100,
@@ -29,7 +36,10 @@ export async function GET(request: NextRequest) {
       openBillingCount,
     ] = await Promise.all([
       prisma.warehouse.findMany({
-        where: { isActive: true },
+        where: {
+          isActive: true,
+          ...(scopedWarehouseId ? { id: scopedWarehouseId } : {}),
+        },
         orderBy: { code: "asc" },
       }),
       prisma.product.findMany({
@@ -106,8 +116,20 @@ export async function GET(request: NextRequest) {
         take: 25,
         include: { warehouse: { select: { code: true } } },
       }),
-      prisma.mechanicPartRequest.count({ where: { status: "PENDING" } }),
-      prisma.billingConfirmationRequest.count({ where: { status: "PENDING" } }),
+      prisma.mechanicPartRequest.count({
+        where: {
+          status: "PENDING",
+          ...(warehouseId ? { warehouseId } : {}),
+        },
+      }),
+      isOperator
+        ? Promise.resolve(0)
+        : prisma.billingConfirmationRequest.count({
+            where: {
+              status: "PENDING",
+              ...(warehouseId ? { ticket: { warehouseId } } : {}),
+            },
+          }),
     ]);
 
     const whMap = new Map(warehouses.map((w) => [w.id, w]));
@@ -194,12 +216,12 @@ export async function GET(request: NextRequest) {
       warehouses,
       totals,
       openRequestsCount,
-      openBillingCount,
+      openBillingCount: isOperator ? 0 : openBillingCount,
       stockMatrix,
-      mechanicDues,
+      mechanicDues: isOperator ? [] : mechanicDues,
       recentLedger,
       ledgerTotal,
-      syncLogs,
+      syncLogs: isOperator ? [] : syncLogs,
     });
   } catch (err) {
     return handleApiError(err);

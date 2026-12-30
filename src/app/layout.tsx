@@ -14,18 +14,21 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Lisco Inventory & Field Custody CRM",
+  title: "Lisco Inventory & Service Portal",
   description:
-    "Printer, Ink & Spare Parts Multi-Warehouse Inventory, Barcode, Dispatch & Mechanic Custody CRM",
+    "Printer, Ink & Spare Parts Multi-Warehouse Inventory, Barcode, Dispatch & Mechanic Portal",
   manifest: "/manifest.json",
   icons: {
-    icon: "/icons/icon-192.png",
-    apple: "/icons/icon-192.png",
+    icon: [
+      { url: "/favicon.png?v=2", type: "image/png", sizes: "64x64" },
+      { url: "/icons/icon-192.png?v=2", type: "image/png", sizes: "192x192" },
+    ],
+    apple: "/icons/icon-192.png?v=2",
   },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Lisco CRM",
+    title: "Lisco Inventory",
   },
 };
 

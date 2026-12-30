@@ -17,6 +17,19 @@ const ADMIN_API_PREFIXES = [
   "/api/mechanics/billing-requests",
 ];
 
+const OPERATOR_FORBIDDEN_API_PREFIXES = [
+  "/api/admin/settings",
+  "/api/admin/reports",
+  "/api/invoices",
+  "/api/mechanics/billing-requests",
+];
+
+const OPERATOR_FORBIDDEN_PAGES = [
+  "/admin/settings",
+  "/admin/invoices",
+  "/admin/reports",
+];
+
 function applySecurityHeaders(
   res: NextResponse,
   noStore = false
@@ -54,7 +67,9 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/workbox-") ||
     pathname === "/manifest.json" ||
     pathname === "/sw.js" ||
-    pathname === "/favicon.ico"
+    pathname === "/favicon.ico" ||
+    pathname === "/favicon.png" ||
+    pathname === "/lisco-logo.png"
   ) {
     return NextResponse.next();
   }
@@ -90,6 +105,26 @@ export async function middleware(request: NextRequest) {
           NextResponse.json(
             {
               error: "Mechanics are prohibited from accessing warehouse or invoicing APIs",
+              code: "FORBIDDEN",
+            },
+            { status: 403 }
+          )
+        );
+      }
+    }
+
+    // Strict Operator Guard: block sensitive financial/config/report APIs at the edge
+    if (session.role === "INVENTORY_OPERATOR") {
+      if (
+        OPERATOR_FORBIDDEN_API_PREFIXES.some((prefix) =>
+          pathname.startsWith(prefix)
+        )
+      ) {
+        return applySecurityHeaders(
+          NextResponse.json(
+            {
+              error:
+                "Warehouse Operators are not authorized to access invoices, reports, or settings APIs",
               code: "FORBIDDEN",
             },
             { status: 403 }
@@ -140,6 +175,20 @@ export async function middleware(request: NextRequest) {
       return applySecurityHeaders(
         new NextResponse(
           "403 Forbidden: Mechanics do not have access to the Admin Warehouse portal.",
+          { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } }
+        ),
+        true
+      );
+    }
+    if (
+      session.role === "INVENTORY_OPERATOR" &&
+      OPERATOR_FORBIDDEN_PAGES.some(
+        (page) => pathname === page || pathname.startsWith(`${page}/`)
+      )
+    ) {
+      return applySecurityHeaders(
+        new NextResponse(
+          "403 Forbidden: Warehouse Operators do not have access to this page.",
           { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } }
         ),
         true

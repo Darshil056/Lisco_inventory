@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, requireRole } from "@/lib/auth";
+import {
+  MANAGER_OR_ADMIN_ROLES,
+  getScopedWarehouseId,
+  requireRole,
+  requireWarehouseScope,
+} from "@/lib/auth";
 import { handleApiError } from "@/lib/errors";
 import {
   finalizeDirectCustodySalesInvoice,
@@ -13,7 +18,8 @@ import {
 
 export async function GET(request: NextRequest) {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(MANAGER_OR_ADMIN_ROLES);
+    const scopedWarehouseId = getScopedWarehouseId(user);
 
     const { searchParams } = request.nextUrl;
     const search = (searchParams.get("search") || "").trim();
@@ -22,6 +28,9 @@ export async function GET(request: NextRequest) {
     const take = Math.min(50, Math.max(1, Number(searchParams.get("take") || 20)));
 
     const invoiceWhere: Prisma.SalesInvoiceWhereInput = {};
+    if (scopedWarehouseId) {
+      invoiceWhere.warehouseId = scopedWarehouseId;
+    }
     if (sourceType === "ORDER" || sourceType === "MECHANIC") {
       invoiceWhere.sourceType = sourceType;
     }
@@ -88,7 +97,10 @@ export async function GET(request: NextRequest) {
       }),
       prisma.salesInvoice.count({ where: invoiceWhere }),
       prisma.salesOrder.findMany({
-        where: { status: { in: ["RESERVED", "PACKED"] } },
+        where: {
+          status: { in: ["RESERVED", "PACKED"] },
+          ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
+        },
         orderBy: { createdAt: "desc" },
         take: 40,
         select: {
@@ -125,7 +137,10 @@ export async function GET(request: NextRequest) {
         },
       }),
       prisma.billingConfirmationRequest.findMany({
-        where: { status: "PENDING" },
+        where: {
+          status: "PENDING",
+          ...(scopedWarehouseId ? { ticket: { warehouseId: scopedWarehouseId } } : {}),
+        },
         orderBy: { createdAt: "desc" },
         take: 60,
         select: {
@@ -151,7 +166,10 @@ export async function GET(request: NextRequest) {
         },
       }),
       prisma.mechanicCustodyItem.findMany({
-        where: { status: "ISSUED" },
+        where: {
+          status: "ISSUED",
+          ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
+        },
         orderBy: { createdAt: "desc" },
         take: 80,
         select: {
@@ -271,11 +289,16 @@ const invoiceSchema = z.discriminatedUnion("sourceType", [
 
 export async function POST(request: NextRequest) {
   try {
-    const actor = await requireRole(ADMIN_ROLES);
+    const actor = await requireRole(MANAGER_OR_ADMIN_ROLES);
     const body = await request.json();
     const parsed = invoiceSchema.parse(body);
 
     if (parsed.sourceType === "ORDER") {
+      const order = await prisma.salesOrder.findUnique({
+        where: { id: parsed.salesOrderId },
+        select: { warehouseId: true },
+      });
+      if (order) requireWarehouseScope(actor, order.warehouseId);
       const invoice = await finalizeOrderSalesInvoice({
         salesOrderId: parsed.salesOrderId,
         courierName: parsed.courierName,
@@ -295,6 +318,11 @@ export async function POST(request: NextRequest) {
     }
 
     if (parsed.sourceType === "REGENERATE_PDF") {
+      const existing = await prisma.salesInvoice.findUnique({
+        where: { id: parsed.invoiceId },
+        select: { warehouseId: true },
+      });
+      if (existing) requireWarehouseScope(actor, existing.warehouseId);
       const res = await persistPrivateInvoicePdf(parsed.invoiceId, actor.userId);
       return NextResponse.json({
         ok: true,

@@ -97,6 +97,12 @@ enum PrivateFileType {
   LABEL_SHEET
 }
 
+enum ProductType {
+  PRINTER
+  INK
+  SPARE_PART
+}
+
 model Warehouse {
   id                    String   @id @default(cuid())
   code                  String   @unique
@@ -170,8 +176,12 @@ model Product {
   title                 String
   hsn                   String   @default("84439959")
   gstRate               Decimal  @default(18.00) @db.Decimal(5, 2)
-  unitPrice             Decimal  @default(0.00) @db.Decimal(12, 2)
-  uom                   String   @default("NOS")
+  unitPrice             Decimal     @default(0.00) @db.Decimal(12, 2)
+  uom                   String      @default("NOS")
+  productType           ProductType @default(SPARE_PART)
+  description           String?
+  specifications        Json?
+  imageDataUrl          String?
   medusaProductId       String?
   medusaVariantId       String?
   medusaInventoryItemId String?

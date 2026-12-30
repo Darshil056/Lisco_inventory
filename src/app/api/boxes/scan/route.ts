@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { ADMIN_ROLES, requireRole } from "@/lib/auth";
+import {
+  ADMIN_ROLES,
+  MANAGER_OR_ADMIN_ROLES,
+  getScopedWarehouseId,
+  requireRole,
+  requireWarehouseScope,
+} from "@/lib/auth";
 import { handleApiError } from "@/lib/errors";
 import {
   adjustBoxStock,
@@ -13,15 +19,20 @@ import { prisma } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(ADMIN_ROLES);
+    const scopedWarehouseId = getScopedWarehouseId(user);
     const barcode = request.nextUrl.searchParams.get("barcode") || "";
     const dossier = await scanBoxByBarcode(barcode);
+    requireWarehouseScope(user, dossier.warehouseId);
     const sticker = await generateBoxStickerGraphics(dossier.barcode);
 
     const [warehouses, openTickets, activeOrders] = await Promise.all([
       prisma.warehouse.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
       prisma.serviceTicket.findMany({
-        where: { status: { in: ["OPEN", "IN_PROGRESS", "PENDING_RECONCILIATION"] } },
+        where: {
+          status: { in: ["OPEN", "IN_PROGRESS", "PENDING_RECONCILIATION"] },
+          ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
+        },
         include: {
           mechanic: { select: { id: true, name: true, empCode: true } },
           warehouse: { select: { id: true, code: true } },
@@ -29,7 +40,10 @@ export async function GET(request: NextRequest) {
         orderBy: { createdAt: "desc" },
       }),
       prisma.salesOrder.findMany({
-        where: { status: { in: ["RESERVED", "PACKED"] } },
+        where: {
+          status: { in: ["RESERVED", "PACKED"] },
+          ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
+        },
         orderBy: { createdAt: "desc" },
       }),
     ]);
@@ -91,6 +105,7 @@ export async function POST(request: NextRequest) {
 
     if (parsed.action === "SCAN") {
       const dossier = await scanBoxByBarcode(parsed.barcode);
+      requireWarehouseScope(actor, dossier.warehouseId);
       const sticker = await generateBoxStickerGraphics(dossier.barcode);
       return NextResponse.json({
         box: dossier,
@@ -106,6 +121,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (parsed.action === "MARK_DAMAGED") {
+      await requireRole(MANAGER_OR_ADMIN_ROLES);
+      const existingBox = await prisma.boxBatch.findUnique({
+        where: { id: parsed.boxId },
+        select: { warehouseId: true },
+      });
+      if (existingBox) requireWarehouseScope(actor, existingBox.warehouseId);
       const box = await markBoxDamaged({
         boxId: parsed.boxId,
         qty: parsed.qty,
@@ -117,6 +138,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (parsed.action === "ADJUST_STOCK") {
+      await requireRole(MANAGER_OR_ADMIN_ROLES);
+      const existingBox = await prisma.boxBatch.findUnique({
+        where: { id: parsed.boxId },
+        select: { warehouseId: true },
+      });
+      if (existingBox) requireWarehouseScope(actor, existingBox.warehouseId);
       const box = await adjustBoxStock({
         boxId: parsed.boxId,
         mode: parsed.mode,
@@ -129,6 +156,12 @@ export async function POST(request: NextRequest) {
       });
       return NextResponse.json({ box });
     }
+
+    const existingBox = await prisma.boxBatch.findUnique({
+      where: { id: parsed.boxId },
+      select: { warehouseId: true },
+    });
+    if (existingBox) requireWarehouseScope(actor, existingBox.warehouseId);
 
     const result = await directIssueBoxToMechanic({
       boxId: parsed.boxId,

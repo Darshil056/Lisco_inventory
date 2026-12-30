@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarcodeScanner } from "@/components/admin/barcode-scanner";
+import { useAdminSession } from "@/components/admin/admin-session-context";
 import { StatusBadge } from "@/components/status-badge";
 
 interface OrderRow {
@@ -85,6 +86,7 @@ const createOrderSchema = z.object({
 type CreateOrderValues = z.infer<typeof createOrderSchema>;
 
 function OrdersContent() {
+  const { isManagerOrAdmin } = useAdminSession();
   const searchParams = useSearchParams();
   const queryBarcode = (searchParams.get("barcode") || "").trim().toUpperCase();
 
@@ -368,11 +370,12 @@ function OrdersContent() {
 
     setBusyId(`dispatch-${order.id}`);
     try {
+      const action = isManagerOrAdmin ? "DISPATCH_AND_INVOICE" : "PACK_ORDER";
       const res = await fetch("/api/orders/dispatch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "DISPATCH_AND_INVOICE",
+          action,
           salesOrderId: order.id,
           courierName,
           trackingNumber,
@@ -381,7 +384,11 @@ function OrdersContent() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Dispatch failed");
-      if (json.invoice?.pdfError) {
+      if (!isManagerOrAdmin) {
+        toast.success(
+          `Order ${order.orderNumber} packed & tracking saved — ready for Admin GST Invoice`
+        );
+      } else if (json.invoice?.pdfError) {
         toast.warning(
           `Invoiced (${json.invoice.invoiceNo}) — PDF failed, regenerate from Invoices`
         );
@@ -435,6 +442,7 @@ function OrdersContent() {
         </div>
       )}
 
+      {isManagerOrAdmin && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">
@@ -443,75 +451,118 @@ function OrdersContent() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={onCreateOrder} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-            <input
-              {...register("orderNumber")}
-              placeholder="Order No"
-              className="min-h-11 rounded-md border border-zinc-300 px-3 font-mono text-base uppercase sm:text-sm"
-            />
-            <select
-              value={selectedWarehouseId}
-              onChange={(e) => setValue("warehouseId", e.target.value)}
-              className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-base sm:text-sm"
-            >
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.code}
-                </option>
-              ))}
-            </select>
-            <select
-              value={selectedProductId}
-              onChange={(e) => setValue("productId", e.target.value)}
-              className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-base sm:text-sm"
-            >
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.sku} — {p.title}
-                </option>
-              ))}
-            </select>
-            <input
-              required
-              type="number"
-              min={1}
-              {...register("qty")}
-              className="min-h-11 rounded-md border border-zinc-300 px-3 font-mono text-base tabular-nums"
-            />
-            <input
-              required
-              {...register("customerName")}
-              placeholder="Customer Name"
-              className="min-h-11 rounded-md border border-zinc-300 px-3 text-base sm:text-sm"
-            />
-            <div className="flex gap-2">
+          <form onSubmit={onCreateOrder} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-12">
+            <div className="space-y-1 lg:col-span-2">
+              <label className="block text-xs font-medium text-zinc-600">
+                Order No (Optional)
+              </label>
+              <input
+                {...register("orderNumber")}
+                placeholder="e.g. ORD-1001"
+                className="min-h-11 w-full min-w-0 rounded-md border border-zinc-300 px-3 font-mono text-base uppercase sm:text-sm"
+              />
+            </div>
+
+            <div className="space-y-1 lg:col-span-2">
+              <label className="block text-xs font-medium text-zinc-600">
+                Warehouse
+              </label>
+              <select
+                value={selectedWarehouseId}
+                onChange={(e) => setValue("warehouseId", e.target.value)}
+                className="min-h-11 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 text-base sm:text-sm"
+              >
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.code}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1 lg:col-span-4">
+              <label className="block text-xs font-medium text-zinc-600">
+                Product
+              </label>
+              <select
+                value={selectedProductId}
+                onChange={(e) => setValue("productId", e.target.value)}
+                className="min-h-11 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 text-base sm:text-sm"
+              >
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.sku} — {p.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1 lg:col-span-1">
+              <label className="block text-xs font-medium text-zinc-600">
+                Qty
+              </label>
+              <input
+                required
+                type="number"
+                min={1}
+                {...register("qty")}
+                placeholder="Qty"
+                className="min-h-11 w-full min-w-0 rounded-md border border-zinc-300 px-3 font-mono text-base tabular-nums"
+              />
+            </div>
+
+            <div className="space-y-1 lg:col-span-3">
+              <label className="block text-xs font-medium text-zinc-600">
+                Customer Name
+              </label>
+              <input
+                required
+                {...register("customerName")}
+                placeholder="Enter customer name"
+                className="min-h-11 w-full min-w-0 rounded-md border border-zinc-300 px-3 text-base sm:text-sm"
+              />
+            </div>
+
+            <div className="space-y-1 lg:col-span-2">
+              <label className="block text-xs font-medium text-zinc-600">
+                State Code
+              </label>
               <input
                 required
                 maxLength={2}
                 {...register("stateCode")}
-                placeholder="State"
-                className="min-h-11 w-16 rounded-md border border-zinc-300 px-2 font-mono text-base sm:text-sm"
+                placeholder="24"
+                aria-label="State Code"
+                className="min-h-11 w-full min-w-0 rounded-md border border-zinc-300 px-3 font-mono text-base sm:text-sm"
               />
+            </div>
+
+            <div className="space-y-1 lg:col-span-7">
+              <label className="block text-xs font-medium text-zinc-600">
+                Shipping Address
+              </label>
               <input
                 required
                 {...register("shippingAddress")}
-                placeholder="Shipping Address"
-                className="min-h-11 flex-1 rounded-md border border-zinc-300 px-3 text-base sm:text-sm"
+                placeholder="Enter full shipping address"
+                className="min-h-11 w-full min-w-0 rounded-md border border-zinc-300 px-3 text-base sm:text-sm"
               />
             </div>
-            <div className="lg:col-span-6 flex justify-end">
-              <button
-                type="submit"
-                disabled={isSubmitting || !selectedWarehouseId || !selectedProductId}
-                className="inline-flex min-h-11 items-center gap-2 rounded-md bg-sky-700 px-4 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" />
+
+            <button
+              type="submit"
+              disabled={isSubmitting || !selectedWarehouseId || !selectedProductId}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-sky-700 px-4 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 sm:col-span-2 lg:col-span-3"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span className="truncate">
                 {isSubmitting ? "Creating..." : "Create Order & Reserve Stock"}
-              </button>
-            </div>
+              </span>
+            </button>
           </form>
         </CardContent>
       </Card>
+      )}
 
       <div className="space-y-3">
         {visibleOrders.map((order) => {
@@ -639,20 +690,29 @@ function OrdersContent() {
                         >
                           <Truck className="h-3.5 w-3.5" />
                           {busyId === `dispatch-${order.id}`
-                            ? "Invoicing..."
-                            : "Dispatch & Invoice"}
+                            ? "Saving..."
+                            : isManagerOrAdmin
+                            ? "Dispatch & Invoice"
+                            : "Pack & Save Tracking"}
                         </button>
-                        <button
-                          type="button"
-                          disabled={busyId !== null}
-                          onClick={() => void handleCancel(order.id)}
-                          className="inline-flex min-h-11 items-center justify-center rounded-md border border-rose-300 bg-white px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                          title="Cancel Order & Release Lock"
-                        >
-                          <XCircle className="h-4 w-4" />
-                        </button>
+                        {isManagerOrAdmin && (
+                          <button
+                            type="button"
+                            disabled={busyId !== null}
+                            onClick={() => void handleCancel(order.id)}
+                            className="inline-flex min-h-11 items-center justify-center rounded-md border border-rose-300 bg-white px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                            title="Cancel Order & Release Lock"
+                          >
+                            <XCircle className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
+                    {!isManagerOrAdmin && order.status === "PACKED" && (
+                      <p className="text-xs font-medium text-amber-800">
+                        Packed — Awaiting Manager/Admin GST Invoice
+                      </p>
+                    )}
                   </div>
                 )}
 

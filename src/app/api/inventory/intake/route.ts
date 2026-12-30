@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { BoxStatus } from "@prisma/client";
+import { BoxStatus, Prisma, ProductType } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, requireRole } from "@/lib/auth";
+import {
+  ADMIN_ROLES,
+  MANAGER_OR_ADMIN_ROLES,
+  getScopedWarehouseId,
+  requireRole,
+  requireWarehouseScope,
+} from "@/lib/auth";
 import { computeSyncHash } from "@/lib/crypto";
 import { handleApiError, NotFoundError } from "@/lib/errors";
 import { bulkIntakeBoxes } from "@/services/inventory.service";
@@ -11,13 +17,15 @@ import { generateBoxStickerGraphics } from "@/services/pdf.service";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(ADMIN_ROLES);
+    const scopedWarehouseId = getScopedWarehouseId(user);
 
     const sp = request.nextUrl.searchParams;
     const boxSearch = sp.get("boxSearch")?.trim().toUpperCase() || "";
     const boxStatus = sp.get("boxStatus")?.trim().toUpperCase() || "ALL";
 
     const boxWhere = {
+      ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
       ...(boxStatus !== "ALL" &&
       ["ACTIVE", "IN_TRANSIT", "EMPTY"].includes(boxStatus)
         ? { status: boxStatus as BoxStatus }
@@ -35,7 +43,10 @@ export async function GET(request: NextRequest) {
 
     const [warehouses, products, recentBoxes] = await Promise.all([
       prisma.warehouse.findMany({
-        where: { isActive: true },
+        where: {
+          isActive: true,
+          ...(scopedWarehouseId ? { id: scopedWarehouseId } : {}),
+        },
         orderBy: { code: "asc" },
       }),
       prisma.product.findMany({ orderBy: { sku: "asc" } }),
@@ -65,6 +76,11 @@ const intakeSchema = z.object({
   lotNo: z.string().optional(),
 });
 
+const specRowSchema = z.object({
+  item: z.string().trim().min(1).max(120),
+  specification: z.string().trim().max(500),
+});
+
 const createProductSchema = z.object({
   action: z.literal("CREATE_PRODUCT"),
   sku: z.string().min(2).max(40),
@@ -73,6 +89,10 @@ const createProductSchema = z.object({
   gstRate: z.coerce.number().min(0).max(28).default(18),
   unitPrice: z.coerce.number().min(0),
   uom: z.string().min(1).max(10).default("NOS"),
+  productType: z.enum(["PRINTER", "INK", "SPARE_PART"]).default("SPARE_PART"),
+  description: z.string().max(2000).optional(),
+  specifications: z.array(specRowSchema).optional(),
+  imageDataUrl: z.string().max(2_500_000).optional().nullable(),
 });
 
 const updateProductSchema = z.object({
@@ -83,6 +103,10 @@ const updateProductSchema = z.object({
   gstRate: z.coerce.number().min(0).max(28),
   unitPrice: z.coerce.number().min(0),
   uom: z.string().min(1).max(10),
+  productType: z.enum(["PRINTER", "INK", "SPARE_PART"]).optional(),
+  description: z.string().max(2000).optional().nullable(),
+  specifications: z.array(specRowSchema).optional().nullable(),
+  imageDataUrl: z.string().max(2_500_000).optional().nullable(),
 });
 
 export async function POST(request: NextRequest) {
@@ -91,12 +115,14 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
 
     if (body.action === "CREATE_PRODUCT") {
+      await requireRole(MANAGER_OR_ADMIN_ROLES);
       const data = createProductSchema.parse(body);
       const product = await createProductInMedusaAndCache(data);
       return NextResponse.json({ product }, { status: 201 });
     }
 
     if (body.action === "UPDATE_PRODUCT") {
+      await requireRole(MANAGER_OR_ADMIN_ROLES);
       const data = updateProductSchema.parse(body);
       const existing = await prisma.product.findUnique({
         where: { id: data.productId },
@@ -119,6 +145,22 @@ export async function POST(request: NextRequest) {
           gstRate: data.gstRate,
           unitPrice: data.unitPrice,
           uom: data.uom.trim().toUpperCase(),
+          ...(data.productType
+            ? { productType: data.productType as ProductType }
+            : {}),
+          ...(data.description !== undefined
+            ? { description: data.description?.trim() || null }
+            : {}),
+          ...(data.specifications !== undefined
+            ? {
+                specifications: data.specifications
+                  ? (data.specifications as Prisma.InputJsonValue)
+                  : Prisma.JsonNull,
+              }
+            : {}),
+          ...(data.imageDataUrl !== undefined
+            ? { imageDataUrl: data.imageDataUrl || null }
+            : {}),
           syncHash,
         },
       });
@@ -126,6 +168,7 @@ export async function POST(request: NextRequest) {
     }
 
     const data = intakeSchema.parse(body);
+    requireWarehouseScope(actor, data.warehouseId);
     const boxes = await bulkIntakeBoxes({
       warehouseId: data.warehouseId,
       productId: data.productId,

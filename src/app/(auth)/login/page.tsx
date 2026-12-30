@@ -61,13 +61,18 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 px-4 py-8">
       <div className="w-full max-w-md space-y-6 rounded-xl border border-zinc-200 bg-white p-6 shadow-xs sm:p-8">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-blue-700 text-white">
-            <Boxes className="h-6 w-6" />
+        <div className="space-y-2 text-center">
+          <div className="flex justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/lisco-logo.png"
+              alt="LISCO"
+              className="h-11 w-auto object-contain"
+            />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-zinc-950">
-              Lisco Inventory &amp; Service Portal
+            <h1 className="text-lg font-semibold tracking-tight text-zinc-950">
+              Inventory &amp; Service Portal
             </h1>
             <p className="text-xs text-zinc-500">
               Manage stock, orders, field jobs, and GST billing
@@ -161,19 +166,27 @@ export default function LoginPage() {
             </button>
             <button
               type="button"
-              onClick={() => fillCredentials("operator@lisco.in")}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              onClick={() => fillCredentials("sanju@lisco.in")}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
-              <Boxes className="h-3.5 w-3.5 text-emerald-700" />
-              Warehouse Operator
+              <Wrench className="h-3.5 w-3.5 text-amber-700" />
+              Field Mechanic
             </button>
             <button
               type="button"
-              onClick={() => fillCredentials("sanju@lisco.in")}
-              className="col-span-2 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              onClick={() => fillCredentials("operator@lisco.in")}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
-              <Wrench className="h-3.5 w-3.5 text-amber-700" />
-              Field Mechanic (Sanju • MECH-01)
+              <Boxes className="h-3.5 w-3.5 text-emerald-700" />
+              WH-AMD Operator
+            </button>
+            <button
+              type="button"
+              onClick={() => fillCredentials("operator.srt@lisco.in")}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2.5 text-xs font-medium text-sky-900 hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            >
+              <Boxes className="h-3.5 w-3.5 text-sky-700" />
+              WH-SRT Operator
             </button>
           </div>
         </div>

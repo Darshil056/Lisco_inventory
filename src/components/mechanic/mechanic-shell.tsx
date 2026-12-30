@@ -34,6 +34,7 @@ export function MechanicShell({
   const [online, setOnline] = useState(true);
   const [queuedCount, setQueuedCount] = useState(0);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -94,9 +95,26 @@ export function MechanicShell({
   }, [router]);
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    toast.success("Signed out");
-    window.location.assign("/login");
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      try {
+        localStorage.removeItem("lisco_mech_tickets_cache");
+        localStorage.removeItem("lisco_mech_custody_cache");
+      } catch {
+        // ignore storage errors
+      }
+      toast.success("Signed out");
+    } catch {
+      // still redirect to login so the mechanic can re-authenticate
+    } finally {
+      window.location.replace("/login");
+    }
   }
 
   return (
@@ -109,22 +127,22 @@ export function MechanicShell({
           <div className="h-full w-1/2 animate-pulse bg-blue-700" />
         </div>
       )}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-zinc-200 bg-white px-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-blue-700 text-white">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-zinc-200 bg-white px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-blue-700 text-white">
             <Package className="h-4 w-4" />
           </div>
-          <div>
-            <p className="text-sm font-semibold leading-tight text-zinc-950">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold leading-tight text-zinc-950">
               {user.name}
             </p>
-            <p className="font-mono text-[11px] tabular-nums text-zinc-500">
+            <p className="truncate font-mono text-[11px] tabular-nums text-zinc-500">
               {user.empCode || "MECHANIC"} • My Assigned Parts
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <span
             aria-live="polite"
             className={cn(
@@ -135,21 +153,24 @@ export function MechanicShell({
             )}
           >
             {online ? (
-              <Wifi className="h-3 w-3" />
+              <Wifi className="h-3 w-3 shrink-0" />
             ) : (
-              <WifiOff className="h-3 w-3" />
+              <WifiOff className="h-3 w-3 shrink-0" />
             )}
-            {online ? "Online" : `Offline (${queuedCount})`}
+            <span className="hidden xs:inline sm:inline">
+              {online ? "Online" : `Offline (${queuedCount})`}
+            </span>
           </span>
 
           <button
             type="button"
-            onClick={handleLogout}
+            disabled={loggingOut}
+            onClick={() => void handleLogout()}
             aria-label="Sign out"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
           >
             <LogOut className="h-4 w-4 shrink-0" />
-            <span>Logout</span>
+            <span>{loggingOut ? "..." : "Logout"}</span>
           </button>
         </div>
       </header>

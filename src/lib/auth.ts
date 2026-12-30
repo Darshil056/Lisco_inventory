@@ -5,13 +5,22 @@ import { ForbiddenError, UnauthorizedError } from "@/lib/errors";
 import {
   ADMIN_ROLES,
   AppRole,
+  MANAGER_OR_ADMIN_ROLES,
   SESSION_COOKIE_NAME,
+  SUPER_ADMIN_ONLY,
   SessionPayload,
   signSessionToken,
   verifySessionToken,
 } from "@/lib/session";
 
-export { ADMIN_ROLES, SESSION_COOKIE_NAME, signSessionToken, verifySessionToken };
+export {
+  ADMIN_ROLES,
+  MANAGER_OR_ADMIN_ROLES,
+  SESSION_COOKIE_NAME,
+  SUPER_ADMIN_ONLY,
+  signSessionToken,
+  verifySessionToken,
+};
 export type { AppRole, SessionPayload };
 
 export async function hashPassword(password: string): Promise<string> {
@@ -50,6 +59,46 @@ export async function requireRole(
     );
   }
   return user;
+}
+
+/**
+ * Returns the warehouseId a user is strictly confined to, or `null` for
+ * multi-warehouse access (SUPER_ADMIN or unassigned WAREHOUSE_MANAGER).
+ * Throws ForbiddenError if an INVENTORY_OPERATOR has no assigned warehouse.
+ */
+export function getScopedWarehouseId(user: SessionPayload): string | null {
+  if (user.role === "SUPER_ADMIN") {
+    return null;
+  }
+  if (user.role === "WAREHOUSE_MANAGER") {
+    return user.defaultWarehouseId || null;
+  }
+  if (user.role === "INVENTORY_OPERATOR") {
+    if (!user.defaultWarehouseId) {
+      throw new ForbiddenError("Operator is not assigned to a warehouse");
+    }
+    return user.defaultWarehouseId;
+  }
+  throw new ForbiddenError(
+    `Role ${user.role} does not have warehouse access`
+  );
+}
+
+/**
+ * Enforces warehouse isolation. If `targetWarehouseId` is provided and the
+ * caller is restricted to a different warehouse, throws 403 ForbiddenError.
+ */
+export function requireWarehouseScope(
+  user: SessionPayload,
+  targetWarehouseId?: string | null
+): string | null {
+  const scoped = getScopedWarehouseId(user);
+  if (scoped && targetWarehouseId && targetWarehouseId !== scoped) {
+    throw new ForbiddenError(
+      "Access denied: record belongs to a different warehouse"
+    );
+  }
+  return scoped;
 }
 
 export function isHttpsRequest(request?: NextRequest | Request): boolean {

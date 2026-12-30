@@ -1,23 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, requireRole } from "@/lib/auth";
+import {
+  ADMIN_ROLES,
+  MANAGER_OR_ADMIN_ROLES,
+  getScopedWarehouseId,
+  requireRole,
+  requireWarehouseScope,
+} from "@/lib/auth";
 import { handleApiError } from "@/lib/errors";
 import { reconcileMechanicCustodyItem } from "@/services/mechanic.service";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(ADMIN_ROLES);
+    const scopedWarehouseId = getScopedWarehouseId(user);
     const view = (
       request.nextUrl.searchParams.get("view") || "ALL"
     ).toUpperCase();
 
-    const where =
-      view === "OPEN"
+    const where = {
+      ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
+      ...(view === "OPEN"
         ? { status: "ISSUED" as const }
         : view === "RECONCILED"
         ? { status: "RECONCILED" as const }
-        : undefined;
+        : {}),
+    };
 
     const [custodyItems, invoices] = await Promise.all([
       prisma.mechanicCustodyItem.findMany({
@@ -32,12 +41,22 @@ export async function GET(request: NextRequest) {
           boxBatch: { select: { id: true, barcode: true } },
         },
       }),
-      prisma.salesInvoice.findMany({
-        where: { sourceType: "MECHANIC" },
-        orderBy: { createdAt: "desc" },
-        take: 30,
-        select: { id: true, invoiceNo: true, customerName: true, totalAmount: true },
-      }),
+      user.role === "INVENTORY_OPERATOR"
+        ? Promise.resolve([])
+        : prisma.salesInvoice.findMany({
+            where: {
+              sourceType: "MECHANIC",
+              ...(scopedWarehouseId ? { warehouseId: scopedWarehouseId } : {}),
+            },
+            orderBy: { createdAt: "desc" },
+            take: 30,
+            select: {
+              id: true,
+              invoiceNo: true,
+              customerName: true,
+              totalAmount: true,
+            },
+          }),
     ]);
 
     return NextResponse.json({ custodyItems, invoices });
@@ -61,6 +80,21 @@ export async function POST(request: NextRequest) {
     const actor = await requireRole(ADMIN_ROLES);
     const body = await request.json();
     const parsed = reconcileSchema.parse(body);
+
+    if (
+      parsed.action === "RECONCILE_SOLD" ||
+      parsed.action === "MARK_DAMAGED"
+    ) {
+      await requireRole(MANAGER_OR_ADMIN_ROLES);
+    }
+
+    const existingCustody = await prisma.mechanicCustodyItem.findUnique({
+      where: { id: parsed.custodyItemId },
+      select: { warehouseId: true },
+    });
+    if (existingCustody) {
+      requireWarehouseScope(actor, existingCustody.warehouseId);
+    }
 
     const result = await reconcileMechanicCustodyItem({
       ...parsed,

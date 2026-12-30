@@ -2,7 +2,11 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, requireAuth } from "@/lib/auth";
+import {
+  MANAGER_OR_ADMIN_ROLES,
+  requireAuth,
+  requireWarehouseScope,
+} from "@/lib/auth";
 import { ForbiddenError, handleApiError, NotFoundError } from "@/lib/errors";
 import { persistPrivateInvoicePdf } from "@/services/invoice.service";
 
@@ -37,13 +41,20 @@ export async function GET(
       if (!invoice) {
         throw new NotFoundError("Private file not found");
       }
-      if (!ADMIN_ROLES.includes(user.role)) {
+      if (user.role === "INVENTORY_OPERATOR") {
+        throw new ForbiddenError(
+          "Warehouse Operators are not authorized to download GST invoice PDFs"
+        );
+      }
+      if (!MANAGER_OR_ADMIN_ROLES.includes(user.role)) {
         const isOwnTicketInvoice = invoice.ticket?.mechanicId === user.userId;
         if (!isOwnTicketInvoice) {
           throw new ForbiddenError(
             "You are not authorized to access this private file"
           );
         }
+      } else {
+        requireWarehouseScope(user, invoice.warehouseId);
       }
       const regenerated = await persistPrivateInvoicePdf(
         invoice.id,
@@ -56,7 +67,11 @@ export async function GET(
           ticket: invoice.ticket,
         },
       };
-    } else if (!ADMIN_ROLES.includes(user.role)) {
+    } else if (user.role === "INVENTORY_OPERATOR") {
+      throw new ForbiddenError(
+        "Warehouse Operators are not authorized to download GST invoice PDFs"
+      );
+    } else if (!MANAGER_OR_ADMIN_ROLES.includes(user.role)) {
       // Strict RBAC verification: mechanics cannot read arbitrary invoices or warehouse files
       const isOwnTicketInvoice =
         file.invoice?.ticket?.mechanicId === user.userId;
@@ -65,6 +80,8 @@ export async function GET(
           "You are not authorized to access this private file"
         );
       }
+    } else if (file.invoice?.warehouseId) {
+      requireWarehouseScope(user, file.invoice.warehouseId);
     }
 
     const absolutePath = path.resolve(storageRoot, file.storageKey);

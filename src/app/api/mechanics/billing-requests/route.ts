@@ -1,15 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { ADMIN_ROLES, requireRole } from "@/lib/auth";
+import {
+  MANAGER_OR_ADMIN_ROLES,
+  getScopedWarehouseId,
+  requireRole,
+  requireWarehouseScope,
+} from "@/lib/auth";
 import { ConflictError, handleApiError, NotFoundError } from "@/lib/errors";
 import { finalizeMechanicSalesInvoice } from "@/services/invoice.service";
 
 export async function GET() {
   try {
-    await requireRole(ADMIN_ROLES);
+    const user = await requireRole(MANAGER_OR_ADMIN_ROLES);
+    const scopedWarehouseId = getScopedWarehouseId(user);
 
     const billingRequests = await prisma.billingConfirmationRequest.findMany({
+      where: scopedWarehouseId
+        ? { ticket: { warehouseId: scopedWarehouseId } }
+        : undefined,
       orderBy: { createdAt: "desc" },
       include: {
         ticket: true,
@@ -40,15 +49,17 @@ const decisionSchema = z.discriminatedUnion("action", [
 
 export async function POST(request: NextRequest) {
   try {
-    const actor = await requireRole(ADMIN_ROLES);
+    const actor = await requireRole(MANAGER_OR_ADMIN_ROLES);
     const body = await request.json();
     const parsed = decisionSchema.parse(body);
 
     if (parsed.action === "REJECT") {
       const req = await prisma.billingConfirmationRequest.findUnique({
         where: { id: parsed.billingRequestId },
+        include: { ticket: { select: { warehouseId: true } } },
       });
       if (!req) throw new NotFoundError("Billing confirmation request not found");
+      requireWarehouseScope(actor, req.ticket.warehouseId);
       if (req.status !== "PENDING") {
         throw new ConflictError(`Request is already ${req.status}`);
       }

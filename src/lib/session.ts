@@ -13,6 +13,8 @@ export interface SessionPayload {
   role: AppRole;
   empCode?: string | null;
   defaultWarehouseId?: string | null;
+  defaultWarehouseCode?: string | null;
+  defaultWarehouseName?: string | null;
 }
 
 export const SESSION_COOKIE_NAME = "lisco_session";
@@ -51,6 +53,12 @@ export async function verifySessionToken(
       defaultWarehouseId: payload.defaultWarehouseId
         ? String(payload.defaultWarehouseId)
         : null,
+      defaultWarehouseCode: payload.defaultWarehouseCode
+        ? String(payload.defaultWarehouseCode)
+        : null,
+      defaultWarehouseName: payload.defaultWarehouseName
+        ? String(payload.defaultWarehouseName)
+        : null,
     };
   } catch {
     return null;
@@ -62,3 +70,10 @@ export const ADMIN_ROLES: AppRole[] = [
   "WAREHOUSE_MANAGER",
   "INVENTORY_OPERATOR",
 ];
+
+export const MANAGER_OR_ADMIN_ROLES: AppRole[] = [
+  "SUPER_ADMIN",
+  "WAREHOUSE_MANAGER",
+];
+
+export const SUPER_ADMIN_ONLY: AppRole[] = ["SUPER_ADMIN"];
