@@ -120,9 +120,9 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
       .click();
     await expect(page.getByText(/Standalone mock Medusa mode active|Pulled/i)).toBeVisible();
 
-    // Intake 5x10 in WH-AMD with searchable SKU filter
+    // Intake 5x10 in WH-AMD with searchable product filter
     await page.goto("/admin/inventory/incoming");
-    await page.getByLabel("Filter Product SKU").fill("KNC-INK");
+    await page.getByLabel("Search Product").fill("KNC-INK");
     await page.getByLabel("Number of Boxes").fill("5");
     await page.getByLabel("Quantity per Box").fill("10");
     await page

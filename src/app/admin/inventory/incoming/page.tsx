@@ -145,7 +145,7 @@ export default function IncomingIntakePage() {
       if (!res.ok) throw new Error(json.error || "Intake failed");
       setStickers(json.stickers || []);
       toast.success(
-        `Created ${json.boxes.length} boxes (${json.totalUnits} units) & queued Medusa stock push`
+        `Added ${json.boxes.length} boxes (${json.totalUnits} items) and updated store stock`
       );
       await loadData();
     } catch (err) {
@@ -174,7 +174,7 @@ export default function IncomingIntakePage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to create product");
-      toast.success(`SKU ${json.product.sku} created in Medusa & cached locally`);
+      toast.success(`Product ${json.product.sku} added successfully`);
       setProductModalOpen(false);
       setNewSku("");
       setNewTitle("");
@@ -207,8 +207,8 @@ export default function IncomingIntakePage() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to update SKU");
-      toast.success(`Updated SKU ${json.product.sku}`);
+      if (!res.ok) throw new Error(json.error || "Failed to update product");
+      toast.success(`Updated product ${json.product.sku}`);
       setEditProd(null);
       await loadData();
     } catch (err) {
@@ -223,10 +223,10 @@ export default function IncomingIntakePage() {
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-            Module 2: Bulk Box Intake &amp; Barcode Stickers
+            Receive Stock &amp; Print Box Labels
           </h1>
           <p className="text-xs text-zinc-500">
-            Creates atomic BoxBatch rows (<span className="font-mono">BX-YYYY-NNNNN</span>), 1 Code 128 + QR sticker per box, and pushes +Available to Medusa.
+            Add incoming boxes to your warehouse, automatically create a barcode &amp; QR label for each box, and update your online store stock.
           </p>
         </div>
 
@@ -238,7 +238,7 @@ export default function IncomingIntakePage() {
               className="inline-flex min-h-11 items-center gap-2 rounded-md border border-zinc-300 bg-white px-3.5 text-sm font-medium text-zinc-900 hover:bg-zinc-50"
             >
               <Pencil className="h-4 w-4 text-zinc-600" />
-              Edit Selected SKU
+              Edit Product
             </button>
           )}
           <Dialog open={productModalOpen} onOpenChange={setProductModalOpen}>
@@ -248,26 +248,26 @@ export default function IncomingIntakePage() {
                 className="inline-flex min-h-11 items-center gap-2 rounded-md border border-zinc-300 bg-white px-3.5 text-sm font-medium text-zinc-900 hover:bg-zinc-50"
               >
                 <Plus className="h-4 w-4 text-blue-700" />
-                Add New Product SKU
+                Add New Product
               </button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Create Medusa Catalog SKU</DialogTitle>
+                <DialogTitle>Add New Product</DialogTitle>
               </DialogHeader>
               <form onSubmit={handleCreateProduct} className="space-y-3">
                 <input
                   required
                   value={newSku}
                   onChange={(e) => setNewSku(e.target.value)}
-                  placeholder="SKU (e.g. KNC-INK-M1L)"
+                  placeholder="Product Code (e.g. KNC-INK-M1L)"
                   className="min-h-11 w-full rounded-md border border-zinc-300 px-3 font-mono text-sm uppercase"
                 />
                 <input
                   required
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="Product Title"
+                  placeholder="Product Name"
                   className="min-h-11 w-full rounded-md border border-zinc-300 px-3 text-sm"
                 />
                 <div className="grid grid-cols-3 gap-2">
@@ -275,7 +275,7 @@ export default function IncomingIntakePage() {
                     required
                     value={newHsn}
                     onChange={(e) => setNewHsn(e.target.value)}
-                    placeholder="HSN"
+                    placeholder="HSN Code"
                     className="min-h-11 w-full rounded-md border border-zinc-300 px-3 font-mono text-sm"
                   />
                   <input
@@ -291,7 +291,7 @@ export default function IncomingIntakePage() {
                     type="number"
                     value={newPrice}
                     onChange={(e) => setNewPrice(e.target.value)}
-                    placeholder="Rate INR"
+                    placeholder="Unit Price (₹)"
                     className="min-h-11 w-full rounded-md border border-zinc-300 px-3 font-mono text-sm"
                   />
                 </div>
@@ -300,7 +300,7 @@ export default function IncomingIntakePage() {
                   disabled={savingProduct}
                   className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-blue-700 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
                 >
-                  {savingProduct ? "Saving..." : "Save SKU to Medusa & Local Cache"}
+                  {savingProduct ? "Saving..." : "Save Product"}
                 </button>
               </form>
             </DialogContent>
@@ -310,7 +310,7 @@ export default function IncomingIntakePage() {
 
       <Card className="no-print">
         <CardHeader>
-          <CardTitle className="text-sm font-semibold">Receive Cartons Into Warehouse</CardTitle>
+          <CardTitle className="text-sm font-semibold">Add Incoming Boxes</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleIntakeSubmit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -332,7 +332,7 @@ export default function IncomingIntakePage() {
 
             <div className="space-y-1 lg:col-span-2">
               <label className="text-xs font-medium text-zinc-600">
-                Medusa Product SKU (Search &amp; Select)
+                Product (Search &amp; Select)
               </label>
               <div className="grid gap-2 sm:grid-cols-5">
                 <div className="relative sm:col-span-2">
@@ -340,8 +340,8 @@ export default function IncomingIntakePage() {
                   <input
                     value={productQuery}
                     onChange={(e) => setProductQuery(e.target.value)}
-                    placeholder="Filter SKU/Title..."
-                    aria-label="Filter Product SKU"
+                    placeholder="Search code or name..."
+                    aria-label="Search Product"
                     className="min-h-11 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-2 text-xs"
                   />
                 </div>
@@ -352,7 +352,7 @@ export default function IncomingIntakePage() {
                   className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm sm:col-span-3"
                 >
                   {filteredProducts.length === 0 ? (
-                    <option value="">No SKU matches filter</option>
+                    <option value="">No matching products found</option>
                   ) : (
                     filteredProducts.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -365,7 +365,7 @@ export default function IncomingIntakePage() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-zinc-600">Boxes × Qty/Box</label>
+              <label className="text-xs font-medium text-zinc-600">Boxes × Items per Box</label>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   required
@@ -391,7 +391,7 @@ export default function IncomingIntakePage() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-zinc-600">Lot (Optional)</label>
+              <label className="text-xs font-medium text-zinc-600">Batch / Lot No. (Optional)</label>
               <input
                 value={lotNo}
                 onChange={(e) => setLotNo(e.target.value)}
@@ -402,7 +402,7 @@ export default function IncomingIntakePage() {
 
             <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="font-mono text-xs text-zinc-600 tabular-nums">
-                Total Units Incoming: <strong>{boxCount * qtyPerBox}</strong> ({boxCount} unique box stickers)
+                Total Items: <strong>{boxCount * qtyPerBox}</strong> ({boxCount} box labels will be created)
               </p>
               <button
                 type="submit"
@@ -421,12 +421,12 @@ export default function IncomingIntakePage() {
 
       <div className="no-print space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-zinc-900">Recent Physical Boxes</h2>
+          <h2 className="text-sm font-semibold text-zinc-900">Recently Added Boxes</h2>
           <div className="flex flex-wrap gap-2">
             <input
               value={boxSearch}
               onChange={(e) => setBoxSearch(e.target.value)}
-              placeholder="Search BX-... or SKU"
+              placeholder="Search box ID or product..."
               aria-label="Search Boxes"
               className="min-h-9 rounded-md border border-zinc-300 bg-white px-3 font-mono text-xs uppercase"
             />
@@ -437,9 +437,9 @@ export default function IncomingIntakePage() {
               className="min-h-9 rounded-md border border-zinc-300 bg-white px-2.5 text-xs font-medium"
             >
               <option value="ALL">All Statuses</option>
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="IN_TRANSIT">IN_TRANSIT</option>
-              <option value="EMPTY">EMPTY</option>
+              <option value="ACTIVE">In Stock</option>
+              <option value="IN_TRANSIT">In Transit</option>
+              <option value="EMPTY">Empty</option>
             </select>
           </div>
         </div>
@@ -447,11 +447,11 @@ export default function IncomingIntakePage() {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-600">
               <tr>
-                <th className="px-4 py-2.5 font-semibold">Box Barcode</th>
+                <th className="px-4 py-2.5 font-semibold">Box ID</th>
                 <th className="px-4 py-2.5 font-semibold">Warehouse</th>
-                <th className="px-4 py-2.5 font-semibold">SKU / Product</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Initial</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Available</th>
+                <th className="px-4 py-2.5 font-semibold">Product</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Starting Qty</th>
+                <th className="px-4 py-2.5 text-right font-semibold">In Stock</th>
                 <th className="px-4 py-2.5 font-semibold">Status</th>
               </tr>
             </thead>
@@ -459,7 +459,7 @@ export default function IncomingIntakePage() {
               {recentBoxes.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-6 text-center text-xs text-zinc-500">
-                    No physical boxes match the current filter.
+                    No boxes match your search.
                   </td>
                 </tr>
               ) : (
@@ -497,7 +497,7 @@ export default function IncomingIntakePage() {
       <Dialog open={Boolean(editProd)} onOpenChange={(o) => !o && setEditProd(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit SKU ({editProd?.sku})</DialogTitle>
+            <DialogTitle>Edit Product ({editProd?.sku})</DialogTitle>
           </DialogHeader>
           {editProd && (
             <form onSubmit={handleUpdateProduct} className="space-y-3">
@@ -507,7 +507,7 @@ export default function IncomingIntakePage() {
                 onChange={(e) =>
                   setEditProd({ ...editProd, title: e.target.value })
                 }
-                placeholder="Product Title"
+                placeholder="Product Name"
                 className="min-h-11 w-full rounded-md border border-zinc-300 px-3 text-sm"
               />
               <div className="grid grid-cols-2 gap-2">
@@ -517,7 +517,7 @@ export default function IncomingIntakePage() {
                   onChange={(e) =>
                     setEditProd({ ...editProd, hsn: e.target.value })
                   }
-                  placeholder="HSN"
+                  placeholder="HSN Code"
                   className="min-h-11 rounded-md border border-zinc-300 px-3 font-mono text-sm"
                 />
                 <input
@@ -526,7 +526,7 @@ export default function IncomingIntakePage() {
                   onChange={(e) =>
                     setEditProd({ ...editProd, uom: e.target.value })
                   }
-                  placeholder="UOM"
+                  placeholder="Unit (e.g. NOS)"
                   className="min-h-11 rounded-md border border-zinc-300 px-3 font-mono text-sm uppercase"
                 />
               </div>
@@ -548,7 +548,7 @@ export default function IncomingIntakePage() {
                   onChange={(e) =>
                     setEditProd({ ...editProd, unitPrice: e.target.value })
                   }
-                  placeholder="Unit Price INR"
+                  placeholder="Unit Price (₹)"
                   className="min-h-11 rounded-md border border-zinc-300 px-3 font-mono text-sm"
                 />
               </div>
@@ -557,7 +557,7 @@ export default function IncomingIntakePage() {
                 disabled={savingProduct}
                 className="min-h-11 w-full rounded-md bg-blue-700 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
               >
-                {savingProduct ? "Saving..." : "Update Product SKU"}
+                {savingProduct ? "Saving..." : "Save Changes"}
               </button>
             </form>
           )}
