@@ -256,7 +256,7 @@ function ScannerContent() {
           Module 3: Universal Live Box Scan Hub
         </h1>
         <p className="text-xs text-zinc-500">
-          USB/Bluetooth keyboard-wedge scanner or mobile camera. Displays real-time BoxBatch accounting buckets &amp; 6 contextual actions.
+          USB/Bluetooth keyboard-wedge scanner or mobile camera. Displays real-time BoxBatch accounting buckets &amp; 7 contextual actions.
         </p>
       </div>
 
@@ -323,10 +323,10 @@ function ScannerContent() {
                 ))}
               </div>
 
-              {/* 6 Contextual Quick Actions */}
+              {/* 7 Contextual Quick Actions */}
               <div className="space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                  6 Contextual Quick Actions
+                  7 Contextual Quick Actions
                 </p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   <button
@@ -563,7 +563,7 @@ function ScannerContent() {
                         setAdjustValue(mode === "SET_EXACT" ? box.availableQty : 1);
                       }}
                       aria-label="Adjustment Mode"
-                      className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium"
+                      className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-base font-medium sm:text-sm"
                     >
                       <option value="ADD">ADD (+)</option>
                       <option value="REMOVE">REMOVE (-)</option>
@@ -584,7 +584,7 @@ function ScannerContent() {
                       onChange={(e) => setAdjustLotNo(e.target.value)}
                       placeholder="Lot No (optional)"
                       aria-label="Adjustment Lot No"
-                      className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm"
+                      className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-base sm:text-sm"
                     />
                     <input
                       required
@@ -593,7 +593,7 @@ function ScannerContent() {
                       onChange={(e) => setAdjustReason(e.target.value)}
                       placeholder="Mandatory audit reason..."
                       aria-label="Adjustment Reason"
-                      className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-sm sm:col-span-2"
+                      className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-base sm:col-span-2 sm:text-sm"
                     />
                   </div>
                   <div className="flex justify-end">

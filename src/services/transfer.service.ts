@@ -9,6 +9,7 @@ import {
   processMedusaOutbox,
 } from "@/services/medusa.service";
 import { invalidateInventoryCaches } from "@/lib/cache";
+import { extractBoxBarcode } from "@/lib/utils";
 
 export async function initiateWarehouseTransfer(params: {
   fromWarehouseId: string;
@@ -236,8 +237,15 @@ export async function receiveWarehouseTransfer(params: {
   barcode?: string;
   actorId: string;
 }) {
+  const rawScan = params.barcode ? extractBoxBarcode(params.barcode) : "";
+  if (!params.transferId && !rawScan) {
+    throw new ValidationError(
+      "Transfer ID, Transfer Number (TRF-...), or Box Barcode (BX-...) is required"
+    );
+  }
+
   const result = await prisma.$transaction(async (tx) => {
-    const transfer = params.transferId
+    let transfer = params.transferId
       ? await tx.warehouseTransfer.findUnique({
           where: { id: params.transferId },
           include: { transitBox: true, toWarehouse: true, fromWarehouse: true },
@@ -245,13 +253,34 @@ export async function receiveWarehouseTransfer(params: {
       : await tx.warehouseTransfer.findFirst({
           where: {
             status: "IN_TRANSIT",
-            transitBox: { barcode: params.barcode?.trim().toUpperCase() },
+            OR: [
+              { transferNo: rawScan },
+              { transitBox: { barcode: rawScan } },
+            ],
           },
+          orderBy: { createdAt: "desc" },
           include: { transitBox: true, toWarehouse: true, fromWarehouse: true },
         });
 
+    if (!transfer && !params.transferId && rawScan) {
+      const existingCompleted = await tx.warehouseTransfer.findFirst({
+        where: {
+          OR: [{ transferNo: rawScan }, { transitBox: { barcode: rawScan } }],
+        },
+        orderBy: { createdAt: "desc" },
+        include: { transitBox: true, toWarehouse: true, fromWarehouse: true },
+      });
+      if (existingCompleted) {
+        transfer = existingCompleted;
+      }
+    }
+
     if (!transfer) {
-      throw new NotFoundError("In-transit warehouse transfer not found");
+      throw new NotFoundError(
+        rawScan
+          ? `No warehouse transfer found for ${rawScan}`
+          : "In-transit warehouse transfer not found"
+      );
     }
     if (transfer.status !== "IN_TRANSIT") {
       throw new ConflictError(`Transfer ${transfer.transferNo} is already ${transfer.status}`);

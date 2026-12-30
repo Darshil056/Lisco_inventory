@@ -1,5 +1,6 @@
 import bcrypt from "bcrypt";
 import { cookies } from "next/headers";
+import type { NextRequest } from "next/server";
 import { ForbiddenError, UnauthorizedError } from "@/lib/errors";
 import {
   ADMIN_ROLES,
@@ -51,23 +52,49 @@ export async function requireRole(
   return user;
 }
 
-export async function setSessionCookie(token: string) {
+export function isHttpsRequest(request?: NextRequest | Request): boolean {
+  if (process.env.COOKIE_SECURE === "true") return true;
+  if (process.env.COOKIE_SECURE === "false") return false;
+  if (!request) return false;
+  const fwdProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (fwdProto === "https") return true;
+  if (fwdProto === "http") return false;
+  if ("nextUrl" in request && request.nextUrl?.protocol === "https:") {
+    return true;
+  }
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export async function setSessionCookie(
+  token: string,
+  request?: NextRequest | Request
+) {
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttpsRequest(request),
     maxAge: 60 * 60 * 24,
   });
 }
 
-export async function clearSessionCookie() {
+export async function clearSessionCookie(request?: NextRequest | Request) {
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
+    secure: isHttpsRequest(request),
     maxAge: 0,
+    expires: new Date(0),
   });
 }

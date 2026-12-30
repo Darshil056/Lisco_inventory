@@ -17,11 +17,21 @@ const ADMIN_API_PREFIXES = [
   "/api/mechanics/billing-requests",
 ];
 
-function applySecurityHeaders(res: NextResponse): NextResponse {
+function applySecurityHeaders(
+  res: NextResponse,
+  noStore = false
+): NextResponse {
   res.headers.set("X-Frame-Options", "DENY");
   res.headers.set("X-Content-Type-Options", "nosniff");
   res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   res.headers.set("Permissions-Policy", "camera=(self), microphone=()");
+  if (noStore) {
+    res.headers.set(
+      "Cache-Control",
+      "private, no-store, no-cache, must-revalidate"
+    );
+    res.headers.set("Pragma", "no-cache");
+  }
   return res;
 }
 
@@ -41,6 +51,7 @@ export async function middleware(request: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/icons") ||
+    pathname.startsWith("/workbox-") ||
     pathname === "/manifest.json" ||
     pathname === "/sw.js" ||
     pathname === "/favicon.ico"
@@ -120,7 +131,8 @@ export async function middleware(request: NextRequest) {
   if (pathname.startsWith("/admin")) {
     if (!session) {
       return applySecurityHeaders(
-        NextResponse.redirect(new URL("/login", request.url))
+        NextResponse.redirect(new URL("/login", request.url)),
+        true
       );
     }
     if (!ADMIN_ROLES.includes(session.role)) {
@@ -129,25 +141,28 @@ export async function middleware(request: NextRequest) {
         new NextResponse(
           "403 Forbidden: Mechanics do not have access to the Admin Warehouse portal.",
           { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } }
-        )
+        ),
+        true
       );
     }
-    return applySecurityHeaders(NextResponse.next());
+    return applySecurityHeaders(NextResponse.next(), true);
   }
 
   // Mechanic portal protection
   if (pathname.startsWith("/mechanic")) {
     if (!session) {
       return applySecurityHeaders(
-        NextResponse.redirect(new URL("/login", request.url))
+        NextResponse.redirect(new URL("/login", request.url)),
+        true
       );
     }
     if (session.role !== "MECHANIC") {
       return applySecurityHeaders(
-        NextResponse.redirect(new URL("/admin/dashboard", request.url))
+        NextResponse.redirect(new URL("/admin/dashboard", request.url)),
+        true
       );
     }
-    return applySecurityHeaders(NextResponse.next());
+    return applySecurityHeaders(NextResponse.next(), true);
   }
 
   return applySecurityHeaders(NextResponse.next());

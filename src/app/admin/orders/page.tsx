@@ -447,12 +447,12 @@ function OrdersContent() {
             <input
               {...register("orderNumber")}
               placeholder="Order No"
-              className="min-h-11 rounded-md border border-zinc-300 px-3 font-mono text-sm uppercase"
+              className="min-h-11 rounded-md border border-zinc-300 px-3 font-mono text-base uppercase sm:text-sm"
             />
             <select
               value={selectedWarehouseId}
               onChange={(e) => setValue("warehouseId", e.target.value)}
-              className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-sm"
+              className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-base sm:text-sm"
             >
               {warehouses.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -463,7 +463,7 @@ function OrdersContent() {
             <select
               value={selectedProductId}
               onChange={(e) => setValue("productId", e.target.value)}
-              className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-sm"
+              className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-base sm:text-sm"
             >
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -482,7 +482,7 @@ function OrdersContent() {
               required
               {...register("customerName")}
               placeholder="Customer Name"
-              className="min-h-11 rounded-md border border-zinc-300 px-3 text-sm"
+              className="min-h-11 rounded-md border border-zinc-300 px-3 text-base sm:text-sm"
             />
             <div className="flex gap-2">
               <input
@@ -490,13 +490,13 @@ function OrdersContent() {
                 maxLength={2}
                 {...register("stateCode")}
                 placeholder="State"
-                className="min-h-11 w-16 rounded-md border border-zinc-300 px-2 font-mono text-sm"
+                className="min-h-11 w-16 rounded-md border border-zinc-300 px-2 font-mono text-base sm:text-sm"
               />
               <input
                 required
                 {...register("shippingAddress")}
                 placeholder="Shipping Address"
-                className="min-h-11 flex-1 rounded-md border border-zinc-300 px-3 text-sm"
+                className="min-h-11 flex-1 rounded-md border border-zinc-300 px-3 text-base sm:text-sm"
               />
             </div>
             <div className="lg:col-span-6 flex justify-end">
@@ -612,7 +612,7 @@ function OrdersContent() {
                           setScanMap((m) => ({ ...m, [order.id]: e.target.value }))
                         }
                         placeholder="BX-2026-00001:2"
-                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-xs uppercase"
+                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-base uppercase sm:text-xs"
                       />
                       <input
                         value={courierMap[order.id] ?? order.courierName ?? ""}
@@ -620,7 +620,7 @@ function OrdersContent() {
                           setCourierMap((m) => ({ ...m, [order.id]: e.target.value }))
                         }
                         placeholder="Courier (e.g. BlueDart)"
-                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-sm"
+                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-base sm:text-sm"
                       />
                       <input
                         value={trackingMap[order.id] ?? order.trackingNumber ?? ""}
@@ -628,7 +628,7 @@ function OrdersContent() {
                           setTrackingMap((m) => ({ ...m, [order.id]: e.target.value }))
                         }
                         placeholder="Tracking # (Mandatory)"
-                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm uppercase"
+                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-base uppercase sm:text-sm"
                       />
                       <div className="flex gap-2">
                         <button

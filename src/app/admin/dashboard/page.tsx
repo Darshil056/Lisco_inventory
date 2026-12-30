@@ -327,7 +327,7 @@ export default function AdminDashboardPage() {
             setLedgerPage(0);
           }}
           aria-label="Filter by Warehouse"
-          className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 text-xs font-medium"
+          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base font-medium sm:w-auto sm:text-xs"
         >
           <option value="">All Warehouses</option>
           {(data?.warehouses ?? []).map((w) => (
@@ -346,7 +346,7 @@ export default function AdminDashboardPage() {
               setLedgerPage(0);
             }}
             placeholder="Filter by SKU, Box BX-..., or Reference..."
-            className="min-h-10 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-3 font-mono text-xs"
+            className="min-h-11 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-3 font-mono text-base sm:text-xs"
           />
         </div>
       </div>
@@ -433,12 +433,62 @@ export default function AdminDashboardPage() {
           <h2 className="text-sm font-semibold text-zinc-900">
             Multi-Warehouse Stock Breakdown
           </h2>
-          <DataTable
-            columns={stockColumns}
-            data={data?.stockMatrix ?? []}
-            emptyTitle="No physical boxes in stock"
-            emptyDescription="Start by receiving cartons in Box Intake."
-          />
+          {/* Mobile Stock Cards (<640px) */}
+          <div className="space-y-2 sm:hidden">
+            {(data?.stockMatrix ?? []).length === 0 ? (
+              <Card>
+                <CardContent className="py-6 text-center text-xs text-zinc-500">
+                  No physical boxes in stock. Start by receiving cartons in Box Intake.
+                </CardContent>
+              </Card>
+            ) : (
+              data?.stockMatrix.map((r) => (
+                <Card key={`${r.warehouseCode}:${r.sku}`}>
+                  <CardContent className="space-y-2 pt-3.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-mono font-semibold text-zinc-950">
+                          {r.sku} • {r.warehouseCode}
+                        </p>
+                        <p className="text-[11px] text-zinc-500">{r.title}</p>
+                      </div>
+                      <span className="font-mono text-[11px] text-zinc-500">
+                        {r.boxes} box(es)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px] tabular-nums">
+                      <div className="rounded bg-emerald-50 p-1.5 text-emerald-800">
+                        Avail: <strong>{r.available}</strong>
+                      </div>
+                      <div className="rounded bg-amber-50 p-1.5 text-amber-800">
+                        Mech: <strong>{r.reservedMechanic}</strong>
+                      </div>
+                      <div className="rounded bg-sky-50 p-1.5 text-sky-800">
+                        Ord: <strong>{r.reservedOrder}</strong>
+                      </div>
+                      <div className="rounded bg-violet-50 p-1.5 text-violet-800">
+                        Trf: <strong>{r.inTransit}</strong>
+                      </div>
+                      <div className="rounded bg-indigo-50 p-1.5 text-indigo-800">
+                        Sold: <strong>{r.sold}</strong>
+                      </div>
+                      <div className="rounded bg-rose-50 p-1.5 text-rose-800">
+                        Dmg: <strong>{r.damaged}</strong>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
+          <div className="hidden sm:block">
+            <DataTable
+              columns={stockColumns}
+              data={data?.stockMatrix ?? []}
+              emptyTitle="No physical boxes in stock"
+              emptyDescription="Start by receiving cartons in Box Intake."
+            />
+          </div>
         </div>
 
         <Card>
@@ -458,7 +508,43 @@ export default function AdminDashboardPage() {
         <h2 className="text-sm font-semibold text-zinc-900">
           Mechanic Custody &amp; Loss Penalty Ledger
         </h2>
-        <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+        <div className="space-y-2 sm:hidden">
+          {(data?.mechanicDues ?? []).length === 0 ? (
+            <Card>
+              <CardContent className="py-6 text-center text-xs text-zinc-500">
+                No active or historical mechanic custody records yet.
+              </CardContent>
+            </Card>
+          ) : (
+            data?.mechanicDues.map((m) => (
+              <Card key={m.mechanicId}>
+                <CardContent className="space-y-2 pt-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-zinc-950">{m.name}</span>
+                    <span className="font-mono text-[11px] text-zinc-500">
+                      {m.empCode || "—"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 font-mono text-[11px] tabular-nums">
+                    <div className="rounded bg-amber-50 p-1.5 text-amber-800">
+                      Bag: <strong>{m.openUnits}</strong>
+                    </div>
+                    <div className="rounded bg-indigo-50 p-1.5 text-indigo-800">
+                      Sold: <strong>{m.soldUnits}</strong>
+                    </div>
+                    <div className="rounded bg-rose-50 p-1.5 text-rose-800">
+                      Lost: <strong>{m.damagedUnits}</strong>
+                    </div>
+                    <div className="rounded bg-zinc-100 p-1.5 text-right text-rose-700 font-semibold">
+                      {formatInr(m.penaltyTotal)}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
+        </div>
+        <div className="hidden overflow-x-auto rounded-lg border border-zinc-200 bg-white sm:block">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-600">
               <tr>

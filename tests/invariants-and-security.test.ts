@@ -2,6 +2,11 @@ import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { prisma } from "@/lib/db";
+import {
+  captureDbBaseline,
+  restoreDbBaseline,
+  type DbBaseline,
+} from "./test-cleanup";
 import { signMedusaHmac } from "@/lib/crypto";
 import { signSessionToken } from "@/lib/session";
 import {
@@ -44,8 +49,10 @@ describe("Lisco CRM — Business Invariants, Concurrency, Barcodes & Medusa Sync
   let whSrtId: string;
   let productInkId: string;
   let productFuserId: string;
+  let baseline: DbBaseline;
 
   beforeAll(async () => {
+    baseline = await captureDbBaseline(prisma);
     const [admin, sanju, ramesh, amd, srt, ink, fuser] = await Promise.all([
       prisma.user.findUniqueOrThrow({ where: { email: "admin@lisco.in" } }),
       prisma.user.findUniqueOrThrow({ where: { email: "sanju@lisco.in" } }),
@@ -65,6 +72,8 @@ describe("Lisco CRM — Business Invariants, Concurrency, Barcodes & Medusa Sync
   });
 
   afterAll(async () => {
+    await processMedusaOutbox(50).catch(() => {});
+    await restoreDbBaseline(prisma, baseline);
     await prisma.$disconnect();
   });
 
