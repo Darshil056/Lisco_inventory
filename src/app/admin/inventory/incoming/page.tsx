@@ -87,16 +87,16 @@ export default function IncomingIntakePage() {
       setWarehouses(json.warehouses || []);
       setProducts(json.products || []);
       setRecentBoxes(json.recentBoxes || []);
-      if (json.warehouses?.[0]?.id && !warehouseId) {
-        setWarehouseId(json.warehouses[0].id);
+      if (json.warehouses?.[0]?.id) {
+        setWarehouseId((prev) => prev || json.warehouses[0].id);
       }
-      if (json.products?.[0]?.id && !productId) {
-        setProductId(json.products[0].id);
+      if (json.products?.[0]?.id) {
+        setProductId((prev) => prev || json.products[0].id);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Load error");
     }
-  }, [boxSearch, boxStatus, productId, warehouseId]);
+  }, [boxSearch, boxStatus]);
 
   useEffect(() => {
     void loadData();
@@ -342,14 +342,14 @@ export default function IncomingIntakePage() {
                     onChange={(e) => setProductQuery(e.target.value)}
                     placeholder="Filter SKU/Title..."
                     aria-label="Filter Product SKU"
-                    className="min-h-11 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-2 text-xs"
+                    className="min-h-11 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-2 text-base sm:text-xs"
                   />
                 </div>
                 <select
                   required
                   value={productId}
                   onChange={(e) => setProductId(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm sm:col-span-3"
+                  className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base sm:col-span-3 sm:text-sm"
                 >
                   {filteredProducts.length === 0 ? (
                     <option value="">No SKU matches filter</option>
@@ -428,13 +428,13 @@ export default function IncomingIntakePage() {
               onChange={(e) => setBoxSearch(e.target.value)}
               placeholder="Search BX-... or SKU"
               aria-label="Search Boxes"
-              className="min-h-9 rounded-md border border-zinc-300 bg-white px-3 font-mono text-xs uppercase"
+              className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-base uppercase sm:min-h-9 sm:text-xs"
             />
             <select
               value={boxStatus}
               onChange={(e) => setBoxStatus(e.target.value)}
               aria-label="Filter Box Status"
-              className="min-h-9 rounded-md border border-zinc-300 bg-white px-2.5 text-xs font-medium"
+              className="min-h-11 rounded-md border border-zinc-300 bg-white px-2.5 text-base font-medium sm:min-h-9 sm:text-xs"
             >
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">ACTIVE</option>
@@ -443,7 +443,40 @@ export default function IncomingIntakePage() {
             </select>
           </div>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+        <div className="space-y-2 sm:hidden">
+          {recentBoxes.length === 0 ? (
+            <Card>
+              <CardContent className="py-6 text-center text-xs text-zinc-500">
+                No physical boxes match the current filter.
+              </CardContent>
+            </Card>
+          ) : (
+            recentBoxes.map((b) => (
+              <Card key={`m-${b.id}`}>
+                <CardContent className="space-y-1.5 pt-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <Link
+                      href={`/admin/inventory/scanner?barcode=${encodeURIComponent(b.barcode)}`}
+                      className="font-mono font-semibold text-blue-700 hover:underline"
+                    >
+                      {b.barcode}
+                    </Link>
+                    <StatusBadge status={b.status} />
+                  </div>
+                  <p className="font-mono text-[11px] text-zinc-600">
+                    {b.warehouse.code} • {b.product.sku}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">{b.product.title}</p>
+                  <div className="flex justify-between font-mono tabular-nums pt-1">
+                    <span>Init: <strong>{b.initialQty}</strong></span>
+                    <span className="text-emerald-700">Avail: <strong>{b.availableQty}</strong></span>
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
+        </div>
+        <div className="hidden overflow-x-auto rounded-lg border border-zinc-200 bg-white sm:block">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-600">
               <tr>

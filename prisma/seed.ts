@@ -218,6 +218,9 @@ async function main() {
   // Ensure initial box seed if DB has zero boxes so dashboard immediately has data
   const boxCount = await prisma.boxBatch.count();
   if (boxCount === 0) {
+    const prodCyan = await prisma.product.findUniqueOrThrow({
+      where: { sku: "KNC-INK-C1L" },
+    });
     const prodInk = await prisma.product.findUniqueOrThrow({
       where: { sku: "KNC-INK-K1L" },
     });
@@ -232,6 +235,7 @@ async function main() {
       { barcode: "BX-2026-00001", product: prodInk, qty: 10 },
       { barcode: "BX-2026-00002", product: prodFuser, qty: 4 },
       { barcode: "BX-2026-00003", product: prodRoller, qty: 12 },
+      { barcode: "BX-2026-00004", product: prodCyan, qty: 8 },
     ];
 
     for (const item of seedBoxes) {

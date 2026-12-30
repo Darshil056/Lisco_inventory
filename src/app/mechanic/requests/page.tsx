@@ -64,7 +64,7 @@ export default function MechanicRequestsPage() {
         <button
           type="button"
           onClick={() => void loadRequests()}
-          className="inline-flex min-h-10 items-center gap-1 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium"
+          className="inline-flex min-h-11 items-center gap-1 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Refresh
@@ -139,7 +139,7 @@ export default function MechanicRequestsPage() {
                     }`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-9 items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-medium text-indigo-800 hover:bg-indigo-100"
+                    className="inline-flex min-h-11 items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-medium text-indigo-800 hover:bg-indigo-100"
                   >
                     <FileDown className="h-3.5 w-3.5" />
                     GST PDF

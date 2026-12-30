@@ -104,8 +104,8 @@ export default function AdminSettingsPage() {
       setWarehouses(json.warehouses || []);
       setUsers(json.users || []);
       setSyncLogs(json.syncLogs || []);
-      if (json.warehouses?.[0]?.id && !uWhId) {
-        setUWhId(json.warehouses[0].id);
+      if (json.warehouses?.[0]?.id) {
+        setUWhId((prev) => prev || json.warehouses[0].id);
       }
       if (json.config) {
         setMedusaBaseUrl(json.config.medusaBaseUrl);
@@ -120,7 +120,7 @@ export default function AdminSettingsPage() {
     } finally {
       setLoading(false);
     }
-  }, [uWhId]);
+  }, []);
 
   useEffect(() => {
     void loadSettings();
@@ -474,8 +474,42 @@ export default function AdminSettingsPage() {
                 Configured Warehouses ({warehouses.length})
               </CardTitle>
             </CardHeader>
-            <CardContent className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+            <CardContent>
+              <div className="space-y-2.5 sm:hidden">
+                {warehouses.map((w) => (
+                  <div key={`mw-${w.id}`} className="rounded-md border border-zinc-200 p-3 text-xs space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-semibold">{w.code}</span>
+                      <StatusBadge status={w.isActive ? "ACTIVE" : "EMPTY"} />
+                    </div>
+                    <p className="font-medium text-zinc-900">{w.name}</p>
+                    <p className="font-mono text-[11px] text-zinc-500">
+                      State {w.stateCode} • {w.medusaStockLocationId || "—"}
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => setEditWh({ ...w })}
+                        className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded border border-zinc-300 text-xs hover:bg-zinc-100 disabled:opacity-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => void toggleWarehouseActive(w)}
+                        className="inline-flex min-h-11 flex-1 items-center justify-center rounded border border-zinc-300 text-xs hover:bg-zinc-100 disabled:opacity-50"
+                      >
+                        {w.isActive ? "Disable" : "Enable"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full text-left text-sm">
                 <thead className="border-b border-zinc-200 text-xs text-zinc-500">
                   <tr>
                     <th className="py-2 pr-3">Code</th>
@@ -522,7 +556,8 @@ export default function AdminSettingsPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                </table>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -610,8 +645,57 @@ export default function AdminSettingsPage() {
                 Staff &amp; Mechanics ({users.length})
               </CardTitle>
             </CardHeader>
-            <CardContent className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+            <CardContent>
+              <div className="space-y-2.5 sm:hidden">
+                {users.map((u) => (
+                  <div key={`mu-${u.id}`} className="rounded-md border border-zinc-200 p-3 text-xs space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-medium text-zinc-950">{u.name}</p>
+                        <p className="text-[11px] text-zinc-500">{u.email}</p>
+                      </div>
+                      <StatusBadge status={u.isActive ? "ACTIVE" : "EMPTY"} />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge status={u.role} />
+                      {u.empCode && <span className="font-mono text-[11px] text-zinc-600">{u.empCode}</span>}
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => setEditUser({ ...u })}
+                        className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded border border-zinc-300 text-xs hover:bg-zinc-100 disabled:opacity-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => {
+                          setResetUser(u);
+                          setResetPwdValue("");
+                        }}
+                        className="inline-flex min-h-11 items-center justify-center gap-1 rounded border border-zinc-300 px-3 text-xs hover:bg-zinc-100 disabled:opacity-50"
+                        title="Reset Password"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId !== null}
+                        onClick={() => void toggleUserActive(u)}
+                        className="inline-flex min-h-11 flex-1 items-center justify-center rounded border border-zinc-300 text-xs hover:bg-zinc-100 disabled:opacity-50"
+                      >
+                        {u.isActive ? "Disable" : "Enable"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full text-left text-sm">
                 <thead className="border-b border-zinc-200 text-xs text-zinc-500">
                   <tr>
                     <th className="py-2 pr-3">Name</th>
@@ -670,7 +754,8 @@ export default function AdminSettingsPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                </table>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -815,7 +900,31 @@ export default function AdminSettingsPage() {
               </button>
             </div>
           </div>
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+          <div className="space-y-2 sm:hidden">
+            {syncLogs.map((log) => (
+              <Card key={`ms-${log.id}`}>
+                <CardContent className="space-y-2 pt-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold">{log.direction} • {log.eventType}</span>
+                    <StatusBadge status={log.status} />
+                  </div>
+                  <p className="font-mono text-[11px] text-zinc-600">{log.entityId}</p>
+                  {log.errorMessage && <p className="text-[11px] text-rose-600">{log.errorMessage}</p>}
+                  {log.direction === "PUSH" && log.status !== "SYNCED" && (
+                    <button
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void handleSyncAction("RETRY_SYNC", log.id)}
+                      className="min-h-11 w-full rounded border border-zinc-300 text-xs font-medium hover:bg-zinc-100 disabled:opacity-50"
+                    >
+                      {busyId === `retry-${log.id}` ? "Retrying..." : "Retry"}
+                    </button>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-lg border border-zinc-200 bg-white sm:block">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>

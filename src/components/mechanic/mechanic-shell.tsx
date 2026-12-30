@@ -96,8 +96,7 @@ export function MechanicShell({
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     toast.success("Signed out");
-    router.push("/login");
-    router.refresh();
+    window.location.assign("/login");
   }
 
   return (
@@ -147,9 +146,10 @@ export function MechanicShell({
             type="button"
             onClick={handleLogout}
             aria-label="Sign out"
-            className="flex h-10 w-10 items-center justify-center rounded-md border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4 shrink-0" />
+            <span>Logout</span>
           </button>
         </div>
       </header>
@@ -177,7 +177,7 @@ export function MechanicShell({
                 });
               }}
               className={cn(
-                "flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium transition",
+                "flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40",
                 active
                   ? "text-blue-700 bg-blue-50/70"
                   : loadingThis

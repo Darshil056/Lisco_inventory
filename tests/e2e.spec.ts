@@ -2,10 +2,19 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
+import {
+  captureDbBaseline,
+  restoreDbBaseline,
+  type DbBaseline,
+} from "./test-cleanup";
 
 const e2ePrisma = new PrismaClient();
+let e2eBaseline: DbBaseline;
 
 test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x900 & Mobile 390x844)", () => {
+  test.beforeAll(async () => {
+    e2eBaseline = await captureDbBaseline(e2ePrisma);
+  });
   test("Security & Zero-Trust RBAC: unauthenticated files fail, MECHANIC blocked with 403 on admin routes", async ({
     request,
     browser,
@@ -18,9 +27,27 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     });
     const mechPage = await mechCtx.newPage();
     await mechPage.goto("/login");
+
+    // Verify password show/hide toggle & inline error on bad credentials
+    await mechPage.locator("#email").fill("sanju@lisco.in");
+    await mechPage.locator("#password").fill("WrongPass");
+    await mechPage.getByRole("button", { name: "Show password" }).click();
+    await expect(mechPage.locator("#password")).toHaveAttribute("type", "text");
+    await mechPage.getByRole("button", { name: "Hide password" }).click();
+    await mechPage.getByRole("button", { name: "Sign in" }).click();
+    await expect(
+      mechPage.getByRole("alert").filter({ hasText: /Invalid email or password/i })
+    ).toBeVisible();
+
     await mechPage.getByRole("button", { name: /Mechanic PWA/i }).click();
     await mechPage.getByRole("button", { name: "Sign in" }).click();
     await mechPage.waitForURL("**/mechanic/tickets");
+
+    // Verify HTTP session cookie is not forced Secure over HTTP
+    const mechCookies = await mechCtx.cookies();
+    const sessionCookie = mechCookies.find((c) => c.name === "lisco_session");
+    expect(sessionCookie?.value).toBeTruthy();
+    expect(sessionCookie?.secure).toBe(false);
 
     const adminPageRes = await mechPage.request.get("/admin/dashboard");
     expect(adminPageRes.status()).toBe(403);
@@ -49,6 +76,12 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
       },
     });
     expect(mechAdjustRes.status()).toBe(403);
+
+    // Verify 1-tap Logout in MechanicShell clears session cookie & blocks Back/session
+    await mechPage.getByRole("button", { name: "Sign out" }).click();
+    await mechPage.waitForURL("**/login");
+    const afterMechLogout = await mechPage.request.get("/api/auth/logout");
+    expect(afterMechLogout.status()).toBe(401);
 
     await mechCtx.close();
 
@@ -87,9 +120,13 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     });
     const page = await context.newPage();
     const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
     const failedCalls: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => {
+      pageErrors.push(err.message);
     });
     page.on("response", (res) => {
       if (res.status() >= 400) {
@@ -140,7 +177,7 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     // Scan Hub lookup (measure snappy response) + Action #7 Adjust Stock
     const scanStart = Date.now();
     await page.goto(`/admin/inventory/scanner?barcode=${encodeURIComponent(barcode)}`);
-    await expect(page.getByText("6 Contextual Quick Actions")).toBeVisible();
+    await expect(page.getByText("7 Contextual Quick Actions")).toBeVisible();
     const scanElapsedMs = Date.now() - scanStart;
     expect(scanElapsedMs).toBeLessThan(3000);
     await expect(page.getByText("Invariant: 10 = 10+0+0+0+0+0")).toBeVisible();
@@ -181,8 +218,27 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     await expect(page.getByText(/IN_TRANSIT/i).first()).toBeVisible();
 
     await page.goto("/admin/transfers");
-    await page.getByRole("button", { name: "Receive" }).first().click();
-    await expect(page.getByText("RECEIVED").first()).toBeVisible();
+    await page.getByRole("tab", { name: /In Transit/i }).click();
+    await page.getByRole("button", { name: "Receive", exact: true }).first().click();
+    await expect(page.getByText(/Received TRF-/i)).toBeVisible();
+
+    // Initiate a partial split transfer (2 units) and receive it by scanning TRF-... number!
+    await page.getByLabel("Transfer Quantity").fill("2");
+    await page
+      .getByRole("button", { name: /Dispatch IN_TRANSIT Transfer/i })
+      .click();
+    await expect(page.getByText(/units IN_TRANSIT/i)).toBeVisible();
+    const rawCell = await page
+      .locator("table tbody tr td.font-mono")
+      .first()
+      .innerText();
+    const trfNo = rawCell.match(/TRF-\d{4}-\d{5}/)?.[0] ?? "";
+    expect(trfNo).toMatch(/^TRF-\d{4}-\d{5}$/);
+
+    await page.getByLabel("Box Barcode Input").first().fill(trfNo);
+    await page.getByRole("button", { name: /Receive Scan/i }).click();
+    await expect(page.getByText(new RegExp(`Received ${trfNo}`))).toBeVisible();
+    await page.getByRole("tab", { name: /^All/i }).click();
 
     // Order Lock -> Embedded Box Scanner -> Dispatch + Courier + Tracking -> GST Invoice PDF
     await page.goto("/admin/orders");
@@ -224,6 +280,12 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     await page.getByRole("button", { name: /Lock Order Reservation/i }).click();
     await expect(page.getByText(queueOrd, { exact: true })).toBeVisible();
 
+    // Verify /api/invoices payload stays slim (< 50 KB)
+    const invApiRes = await page.request.get("/api/invoices?page=0&take=20");
+    expect(invApiRes.status()).toBe(200);
+    const invPayloadBytes = (await invApiRes.body()).byteLength;
+    expect(invPayloadBytes).toBeLessThan(50 * 1024);
+
     await page.goto("/admin/invoices");
     await page.getByRole("tab", { name: /Customer Order Queue/i }).click();
     const queueCard = page
@@ -239,8 +301,17 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     await expect(page.getByText(/RESERVED_ORDER → SOLD/i).first()).toBeVisible();
 
     await page.getByRole("tab", { name: /Finalized GST Invoices/i }).click();
-    await expect(page.getByText("PrintMax E2E Client").first()).toBeVisible();
-    await expect(page.getByText("Galaxy Print Client").first()).toBeVisible();
+    await expect(page.locator("table").getByText("PrintMax E2E Client")).toBeVisible();
+    await expect(page.locator("table").getByText("Galaxy Print Client")).toBeVisible();
+
+    // Test Search + Preview Drawer in Tab 4
+    await page.getByLabel("Search GST Invoices").fill("Galaxy Print Client");
+    await expect(page.locator("table").getByText("Galaxy Print Client")).toBeVisible();
+    await page.locator("table").getByRole("button", { name: "Preview" }).first().click();
+    await expect(page.getByText("Taxable Subtotal")).toBeVisible();
+    await expect(page.getByText("Grand Total")).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByLabel("Search GST Invoices").fill("");
 
     // Verify /api/files/[invoiceId] regeneration when pdfStorageKey is null
     const queueInvoice = await e2ePrisma.salesInvoice.findFirstOrThrow({
@@ -296,7 +367,14 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     ]);
     expect(download.suggestedFilename()).toMatch(/^lisco-stock-summary-.*\.csv$/);
 
+    // Verify 1-tap top-header Logout in AdminShell on Desktop
+    await page.getByRole("button", { name: "Logout" }).click();
+    await page.waitForURL("**/login");
+    const afterAdminLogout = await page.request.get("/api/auth/logout");
+    expect(afterAdminLogout.status()).toBe(401);
+
     expect(consoleErrors).toHaveLength(0);
+    expect(pageErrors).toHaveLength(0);
     expect(failedCalls).toHaveLength(0);
     await context.close();
   });
@@ -309,9 +387,13 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     });
     const adminPage = await adminCtx.newPage();
     const adminErrors: string[] = [];
+    const adminPageErrors: string[] = [];
     const adminFailedCalls: string[] = [];
     adminPage.on("console", (m) => {
       if (m.type() === "error") adminErrors.push(m.text());
+    });
+    adminPage.on("pageerror", (err) => {
+      adminPageErrors.push(err.message);
     });
     adminPage.on("response", (res) => {
       if (res.status() >= 400) adminFailedCalls.push(`${res.status()} ${res.url()}`);
@@ -325,6 +407,28 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth
     );
     expect(adminMobileOverflow).toBe(false);
+
+    // Verify Admin Mobile Bottom Quick-Action Bar & 1-tap header Logout are visible on 390x844
+    await expect(
+      adminPage.getByRole("navigation", { name: /Mobile admin quick navigation/i })
+    ).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: "Logout" })).toBeVisible();
+
+    // Check zero horizontal overflow across key admin mobile screens
+    for (const mobileRoute of [
+      "/admin/transfers",
+      "/admin/invoices",
+      "/admin/reports",
+      "/admin/settings",
+    ]) {
+      await adminPage.goto(mobileRoute);
+      await adminPage.waitForLoadState("networkidle");
+      const hasOverflow = await adminPage.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(hasOverflow, `Overflow detected on ${mobileRoute}`).toBe(false);
+    }
+    await adminPage.goto("/admin/dashboard");
 
     // 0. Create inter-state ServiceTicket (State 27) for Sanju (MECH-01)
     // Verify Global Quick Scan opens cleanly on Mobile 390x844 with zero overflow
@@ -362,9 +466,13 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     });
     const mechPage = await mechCtx.newPage();
     const mechErrors: string[] = [];
+    const mechPageErrors: string[] = [];
     const mechFailedCalls: string[] = [];
     mechPage.on("console", (m) => {
       if (m.type() === "error") mechErrors.push(m.text());
+    });
+    mechPage.on("pageerror", (err) => {
+      mechPageErrors.push(err.message);
     });
     mechPage.on("response", (res) => {
       if (res.status() >= 400) mechFailedCalls.push(`${res.status()} ${res.url()}`);
@@ -381,9 +489,11 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     expect(mobileOverflow).toBe(false);
 
     // Submit part request (qty 5) via Vaul drawer
-    await mechPage
+    const mechTicketCard = mechPage
+      .locator("div.rounded-lg", { hasText: ticketCustomer })
+      .first();
+    await mechTicketCard
       .getByRole("button", { name: /Request Spare Parts/i })
-      .first()
       .click();
     await mechPage.locator("input[type='number']").fill("5");
     await mechPage.getByRole("button", { name: "Submit Part Request" }).click();
@@ -424,6 +534,7 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
       .locator("div.rounded-xl, div[data-slot='card']", { hasText: ticketCustomer })
       .first();
     await expect(directCard).toBeVisible();
+    await expect(directCard.getByText(/Tax Preview/i)).toBeVisible();
     await directCard.locator("input[type='number']").first().fill("1");
     await directCard
       .getByRole("button", { name: /Generate Direct GST Invoice/i })
@@ -470,13 +581,16 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
 
     expect(mechFailedCalls).toHaveLength(0);
     expect(mechErrors).toHaveLength(0);
+    expect(mechPageErrors).toHaveLength(0);
     expect(adminFailedCalls).toHaveLength(0);
     expect(adminErrors).toHaveLength(0);
+    expect(adminPageErrors).toHaveLength(0);
     await mechCtx.close();
     await adminCtx.close();
   });
 
   test.afterAll(async () => {
+    await restoreDbBaseline(e2ePrisma, e2eBaseline);
     await e2ePrisma.$disconnect();
   });
 });
