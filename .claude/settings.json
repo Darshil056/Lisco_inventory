@@ -1,0 +1,19 @@
+{
+  "enabledPlugins": {
+    "medusa-dev@medusa": true,
+    "frontend-design@anthropic-plugin-directory": true,
+    "superpowers@anthropic-plugin-directory": true
+  },
+  "extraKnownMarketplaces": {
+    "medusa": {
+      "source": {
+        "source": "github",
+        "repo": "medusajs/medusa-agent-skills"
+      }
+    }
+  },
+  "enabledMcpjsonServers": [
+    "playwright",
+    "shadcn"
+  ]
+}
