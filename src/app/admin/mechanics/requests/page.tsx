@@ -95,12 +95,16 @@ export default function MechanicRequestsAdminPage() {
       setProducts(json.products || []);
       setMechanics(json.mechanics || []);
       setWarehouses(json.warehouses || []);
-      if (json.mechanics?.[0]?.id && !mechId) setMechId(json.mechanics[0].id);
-      if (json.warehouses?.[0]?.id && !whId) setWhId(json.warehouses[0].id);
+      if (json.mechanics?.[0]?.id) {
+        setMechId((prev) => prev || json.mechanics[0].id);
+      }
+      if (json.warehouses?.[0]?.id) {
+        setWhId((prev) => prev || json.warehouses[0].id);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error loading requests");
     }
-  }, [mechId, whId, view]);
+  }, [view]);
 
   useEffect(() => {
     void loadData();
@@ -440,7 +444,7 @@ export default function MechanicRequestsAdminPage() {
                           });
                         }}
                         aria-label="Change Product"
-                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-2.5 text-xs"
+                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-2.5 text-base sm:text-xs"
                       >
                         {products.map((p) => (
                           <option key={p.id} value={p.id}>
@@ -461,7 +465,7 @@ export default function MechanicRequestsAdminPage() {
                           }))
                         }
                         aria-label="Quantity to Issue"
-                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm tabular-nums"
+                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-base tabular-nums sm:text-sm"
                       />
 
                       <div className="relative">
@@ -471,7 +475,7 @@ export default function MechanicRequestsAdminPage() {
                           onChange={(e) => applyDirectBoxScan(req, e.target.value)}
                           placeholder="Scan BX-..."
                           aria-label={`Scan Box Barcode ${req.id}`}
-                          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-2 font-mono text-xs uppercase"
+                          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-2 font-mono text-base uppercase sm:text-xs"
                         />
                       </div>
 
@@ -481,7 +485,7 @@ export default function MechanicRequestsAdminPage() {
                           setBoxMap((b) => ({ ...b, [req.id]: e.target.value }))
                         }
                         aria-label="Scan Box to Issue"
-                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-xs"
+                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-base sm:text-xs"
                       >
                         {candidateBoxes.length === 0 ? (
                           <option value="">No stock box in {req.warehouse.code}</option>

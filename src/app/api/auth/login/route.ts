@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
       defaultWarehouseId: user.defaultWarehouseId,
     });
 
-    await setSessionCookie(token);
+    await setSessionCookie(token, request);
 
     return NextResponse.json({
       user: {

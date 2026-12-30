@@ -1,11 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Boxes, Lock, LogIn, Wrench } from "lucide-react";
+import { AlertCircle, Boxes, Eye, EyeOff, Lock, LogIn, Wrench } from "lucide-react";
 
 const loginSchema = z.object({
   email: z.string().email("Valid work email is required"),
@@ -15,7 +15,9 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
-  const router = useRouter();
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const {
     register,
     handleSubmit,
@@ -27,6 +29,7 @@ export default function LoginPage() {
   });
 
   const onSubmit = handleSubmit(async (values) => {
+    setErrorMsg(null);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -35,18 +38,22 @@ export default function LoginPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        toast.error(json.error || "Sign in failed");
+        const msg = json.error || "Invalid email or password";
+        setErrorMsg(msg);
+        toast.error(msg);
         return;
       }
       toast.success(`Signed in as ${json.user.name}`);
-      router.push(json.redirectTo);
-      router.refresh();
+      window.location.assign(json.redirectTo);
     } catch {
-      toast.error("Network error while signing in");
+      const msg = "Network error while signing in. Please try again.";
+      setErrorMsg(msg);
+      toast.error(msg);
     }
   });
 
   function fillCredentials(demoEmail: string) {
+    setErrorMsg(null);
     setValue("email", demoEmail, { shouldValidate: true });
     setValue("password", "Lisco@2026", { shouldValidate: true });
   }
@@ -67,6 +74,16 @@ export default function LoginPage() {
             </p>
           </div>
         </div>
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-900"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-700" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
@@ -94,21 +111,35 @@ export default function LoginPage() {
             >
               Password
             </label>
-            <input
-              id="password"
-              type="password"
-              required
-              autoComplete="current-password"
-              {...register("password")}
-              placeholder="••••••••"
-              className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base text-zinc-950 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/20"
-            />
+            <div className="relative">
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                {...register("password")}
+                placeholder="••••••••"
+                className="min-h-11 w-full rounded-md border border-zinc-300 bg-white pl-3 pr-12 text-base text-zinc-950 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/20"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-r-md text-zinc-500 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition hover:bg-blue-800 disabled:opacity-60"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-medium text-white transition hover:bg-blue-800 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
           >
             <LogIn className="h-4 w-4" />
             {isSubmitting ? "Signing in..." : "Sign in"}
@@ -123,7 +154,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => fillCredentials("admin@lisco.in")}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <Lock className="h-3.5 w-3.5 text-blue-700" />
               Super Admin
@@ -131,7 +162,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => fillCredentials("operator@lisco.in")}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <Boxes className="h-3.5 w-3.5 text-emerald-700" />
               Warehouse Operator
@@ -139,7 +170,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => fillCredentials("sanju@lisco.in")}
-              className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+              className="col-span-2 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <Wrench className="h-3.5 w-3.5 text-amber-700" />
               Field Mechanic (Sanju • MECH-01)

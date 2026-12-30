@@ -291,7 +291,7 @@ function MechanicReturnsContent() {
                           }))
                         }
                         aria-label="Reconcile Qty"
-                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm"
+                        className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-base sm:text-sm"
                       />
 
                       {/* Return Unused */}
@@ -309,7 +309,7 @@ function MechanicReturnsContent() {
                           }
                           placeholder="Scan Box BX-..."
                           aria-label={`Return Box Barcode for ${item.ticket.ticketNo}`}
-                          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-xs uppercase"
+                          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-base uppercase sm:text-xs"
                         />
                         <button
                           type="button"
@@ -333,7 +333,7 @@ function MechanicReturnsContent() {
                             }))
                           }
                           placeholder="INV/26-27/0001"
-                          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-xs uppercase"
+                          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-base uppercase sm:text-xs"
                         />
                         <button
                           type="button"
@@ -360,7 +360,7 @@ function MechanicReturnsContent() {
                           }
                           placeholder="Penalty ₹"
                           aria-label={`Penalty Amount for ${item.ticket.ticketNo}`}
-                          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-xs"
+                          className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-base sm:text-xs"
                         />
                         <button
                           type="button"

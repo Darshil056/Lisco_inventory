@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { ADMIN_ROLES, requireRole } from "@/lib/auth";
@@ -9,11 +10,46 @@ import {
 } from "@/services/transfer.service";
 import { generateBoxStickerGraphics } from "@/services/pdf.service";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     await requireRole(ADMIN_ROLES);
 
-    const [warehouses, activeBoxes, transfers] = await Promise.all([
+    const { searchParams } = request.nextUrl;
+    const statusParam = (searchParams.get("status") || "ALL").toUpperCase();
+    const search = (searchParams.get("search") || "").trim();
+    const page = Math.max(0, Number(searchParams.get("page") || 0));
+    const take = Math.min(100, Math.max(1, Number(searchParams.get("take") || 20)));
+
+    const where: Prisma.WarehouseTransferWhereInput = {};
+    if (statusParam === "IN_TRANSIT" || statusParam === "RECEIVED") {
+      where.status = statusParam;
+    }
+    if (search) {
+      where.OR = [
+        { transferNo: { contains: search, mode: "insensitive" } },
+        { sourceBox: { barcode: { contains: search, mode: "insensitive" } } },
+        { transitBox: { barcode: { contains: search, mode: "insensitive" } } },
+        {
+          transitBox: {
+            product: { sku: { contains: search, mode: "insensitive" } },
+          },
+        },
+        {
+          transitBox: {
+            product: { title: { contains: search, mode: "insensitive" } },
+          },
+        },
+      ];
+    }
+
+    const [
+      warehouses,
+      activeBoxes,
+      transfers,
+      transfersTotal,
+      inTransitCount,
+      receivedCount,
+    ] = await Promise.all([
       prisma.warehouse.findMany({
         where: { isActive: true },
         orderBy: { code: "asc" },
@@ -27,8 +63,10 @@ export async function GET() {
         orderBy: { barcode: "asc" },
       }),
       prisma.warehouseTransfer.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 40,
+        where,
+        orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+        skip: page * take,
+        take,
         include: {
           fromWarehouse: { select: { id: true, code: true, name: true } },
           toWarehouse: { select: { id: true, code: true, name: true } },
@@ -42,9 +80,19 @@ export async function GET() {
           },
         },
       }),
+      prisma.warehouseTransfer.count({ where }),
+      prisma.warehouseTransfer.count({ where: { status: "IN_TRANSIT" } }),
+      prisma.warehouseTransfer.count({ where: { status: "RECEIVED" } }),
     ]);
 
-    return NextResponse.json({ warehouses, activeBoxes, transfers });
+    return NextResponse.json({
+      warehouses,
+      activeBoxes,
+      transfers,
+      transfersTotal,
+      inTransitCount,
+      receivedCount,
+    });
   } catch (err) {
     return handleApiError(err);
   }

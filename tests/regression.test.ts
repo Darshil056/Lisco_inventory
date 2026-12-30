@@ -4,6 +4,7 @@ import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { prisma } from "@/lib/db";
 import { signMedusaHmac } from "@/lib/crypto";
 import { ConflictError, ValidationError } from "@/lib/errors";
+import { isHttpsRequest } from "@/lib/auth";
 import { extractBoxBarcode } from "@/lib/utils";
 import {
   isRedisConnected,
@@ -32,8 +33,18 @@ import {
 import {
   finalizeDirectCustodySalesInvoice,
   finalizeMechanicSalesInvoice,
+  finalizeOrderSalesInvoice,
   persistPrivateInvoicePdf,
 } from "@/services/invoice.service";
+import {
+  captureDbBaseline,
+  restoreDbBaseline,
+  type DbBaseline,
+} from "./test-cleanup";
+import {
+  initiateWarehouseTransfer,
+  receiveWarehouseTransfer,
+} from "@/services/transfer.service";
 import {
   createProductInMedusaAndCache,
   handleInboundMedusaWebhook,
@@ -47,8 +58,10 @@ describe("Regression Verification Suite", () => {
   let whAmdId: string;
   let productInkId: string;
   let productFuserId: string;
+  let baseline: DbBaseline;
 
   beforeAll(async () => {
+    baseline = await captureDbBaseline(prisma);
     const [admin, sanju, ramesh, amd, ink, fuser] = await Promise.all([
       prisma.user.findUniqueOrThrow({ where: { email: "admin@lisco.in" } }),
       prisma.user.findUniqueOrThrow({ where: { email: "sanju@lisco.in" } }),
@@ -68,6 +81,7 @@ describe("Regression Verification Suite", () => {
   afterAll(async () => {
     await processMedusaOutbox(50).catch(() => {});
     await new Promise((r) => setTimeout(r, 50));
+    await restoreDbBaseline(prisma, baseline);
     await prisma.$disconnect();
   });
 
@@ -449,10 +463,33 @@ describe("Regression Verification Suite", () => {
   });
 
   it("9. persistPrivateInvoicePdf handles concurrent calls with pdfStorageKey: null, deleted file, and deleted PrivateFile without P2002 or duplicates", async () => {
-    const invoice = await prisma.salesInvoice.findFirst({
-      orderBy: { createdAt: "desc" },
+    const [box] = await bulkIntakeBoxes({
+      warehouseId: whAmdId,
+      productId: productInkId,
+      boxCount: 1,
+      qtyPerBox: 2,
+      actorId: adminId,
     });
-    if (!invoice) return;
+    const order = await createAndLockSalesOrder({
+      medusaOrderId: `med_pdf_conc_${Date.now()}`,
+      orderNumber: `ORD-PDF-${Date.now().toString().slice(-5)}`,
+      warehouseId: whAmdId,
+      customerName: "PDF Concurrency Client",
+      shippingAddress: "Ahmedabad",
+      items: [{ productId: productInkId, qty: 1 }],
+      actorId: adminId,
+    });
+    await packOrderWithTracking({
+      salesOrderId: order.id,
+      courierName: "BlueDart",
+      trackingNumber: "BD-PDF-001",
+      scannedBoxes: [{ barcode: box.barcode, qty: 1 }],
+      actorId: adminId,
+    });
+    const invoice = await finalizeOrderSalesInvoice({
+      salesOrderId: order.id,
+      actorId: adminId,
+    });
 
     await prisma.privateFile.deleteMany({ where: { invoiceId: invoice.id } });
     await prisma.salesInvoice.update({
@@ -782,5 +819,92 @@ describe("Regression Verification Suite", () => {
       orderBy: { createdAt: "desc" },
     });
     expect(syncLog).toBeTruthy();
+  });
+
+  it("15. receiveWarehouseTransfer supports receiving by TRF-... transferNo AND BX-... barcode for full and partial transfers", async () => {
+    const whSrt = await prisma.warehouse.findUniqueOrThrow({
+      where: { code: "WH-SRT" },
+    });
+    const [fullBox, splitSourceBox] = await bulkIntakeBoxes({
+      warehouseId: whAmdId,
+      productId: productInkId,
+      boxCount: 2,
+      qtyPerBox: 6,
+      actorId: adminId,
+    });
+
+    // Full box transfer -> receive by TRF-... transferNo
+    const fullTransfer = await initiateWarehouseTransfer({
+      fromWarehouseId: whAmdId,
+      toWarehouseId: whSrt.id,
+      boxId: fullBox.id,
+      qty: 6,
+      actorId: adminId,
+    });
+    expect(fullTransfer.transferNo).toMatch(/^TRF-\d{4}-\d{5}$/);
+
+    const recFull = await receiveWarehouseTransfer({
+      barcode: fullTransfer.transferNo.toLowerCase(),
+      actorId: adminId,
+    });
+    expect(recFull.status).toBe("RECEIVED");
+    expect(recFull.toWarehouseId).toBe(whSrt.id);
+
+    // Duplicate receive throws ConflictError with clear message
+    await expect(
+      receiveWarehouseTransfer({
+        barcode: fullTransfer.transferNo,
+        actorId: adminId,
+      })
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    // Partial split transfer -> receive by transit BX-... barcode
+    const splitTransfer = await initiateWarehouseTransfer({
+      fromWarehouseId: whAmdId,
+      toWarehouseId: whSrt.id,
+      boxId: splitSourceBox.id,
+      qty: 2,
+      actorId: adminId,
+    });
+    expect(splitTransfer.isPartial).toBe(true);
+
+    const recSplit = await receiveWarehouseTransfer({
+      barcode: splitTransfer.transitBox.barcode,
+      actorId: adminId,
+    });
+    expect(recSplit.status).toBe("RECEIVED");
+    const splitDossier = await scanBoxByBarcode(splitTransfer.transitBox.barcode);
+    assertBoxAccountingInvariant(splitDossier);
+    expect(splitDossier.availableQty).toBe(2);
+    expect(splitDossier.inTransitQty).toBe(0);
+    expect(splitDossier.warehouseId).toBe(whSrt.id);
+  });
+
+  it("16. isHttpsRequest detects HTTP LAN/localhost vs HTTPS & forwarded proto so mobile HTTP login never drops Secure cookies", () => {
+    const prevCookieSecure = process.env.COOKIE_SECURE;
+    delete process.env.COOKIE_SECURE;
+    try {
+      expect(isHttpsRequest(new Request("http://192.168.1.6:3000/api/auth/login"))).toBe(false);
+      expect(isHttpsRequest(new Request("http://localhost:3000/api/auth/login"))).toBe(false);
+      expect(isHttpsRequest(new Request("https://crm.lisco.in/api/auth/login"))).toBe(true);
+      expect(
+        isHttpsRequest(
+          new Request("http://127.0.0.1:3000/api/auth/login", {
+            headers: { "x-forwarded-proto": "https" },
+          })
+        )
+      ).toBe(true);
+      expect(
+        isHttpsRequest(
+          new Request("https://crm.lisco.in/api/auth/login", {
+            headers: { "x-forwarded-proto": "http" },
+          })
+        )
+      ).toBe(false);
+    } finally {
+      if (prevCookieSecure !== undefined) {
+        process.env.COOKIE_SECURE = prevCookieSecure;
+      }
+    }
   });
 });

@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   ExternalLink,
   FileText,
+  Home,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -69,6 +70,14 @@ const NAV_GROUPS = [
   },
 ];
 
+const MOBILE_ADMIN_TABS = [
+  { href: "/admin/dashboard", label: "Home", icon: Home },
+  { href: "/admin/inventory/scanner", label: "Scan", icon: Barcode },
+  { href: "/admin/orders", label: "Orders", icon: ShoppingCart },
+  { href: "/admin/transfers", label: "Transfers", icon: ArrowLeftRight },
+  { href: "/admin/invoices", label: "Invoices", icon: FileText },
+];
+
 interface QuickScanBox {
   id: string;
   barcode: string;
@@ -124,8 +133,7 @@ export function AdminShell({
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     toast.success("Signed out");
-    router.push("/login");
-    router.refresh();
+    window.location.assign("/login");
   }
 
   async function handleQuickLookup(barcode: string) {
@@ -206,7 +214,7 @@ export function AdminShell({
                       navigateTo(item.href, onNavigate);
                     }}
                     className={cn(
-                      "flex min-h-11 items-center gap-3 rounded-md px-2.5 text-sm font-medium transition",
+                      "flex min-h-11 items-center gap-3 rounded-md px-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40",
                       active
                         ? "bg-blue-700 text-white"
                         : loadingThis
@@ -236,7 +244,7 @@ export function AdminShell({
         <button
           type="button"
           onClick={handleLogout}
-          className="flex min-h-11 w-full items-center gap-3 rounded-md px-2.5 text-sm font-medium text-zinc-700 hover:bg-rose-50 hover:text-rose-700"
+          className="flex min-h-11 w-full items-center gap-3 rounded-md px-2.5 text-sm font-medium text-zinc-700 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
         >
           <LogOut className="h-4 w-4 shrink-0" />
           {!collapsed && <span>Sign Out</span>}
@@ -315,7 +323,7 @@ export function AdminShell({
             <button
               type="button"
               onClick={() => setQuickScanOpen(true)}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <Barcode className="h-4 w-4" />
               <span>Quick Scan</span>
@@ -323,24 +331,68 @@ export function AdminShell({
 
             <Link
               href="/admin/inventory/scanner"
-              className="hidden sm:inline-flex min-h-10 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+              className="hidden sm:inline-flex min-h-11 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
               <span>Scan Box</span>
             </Link>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <div className="hidden text-right sm:block">
               <p className="text-xs font-medium text-zinc-900">{user.name}</p>
               <p className="text-[11px] text-zinc-500">{user.email}</p>
             </div>
-            <StatusBadge status={user.role} />
+            <span className="hidden sm:inline-flex">
+              <StatusBadge status={user.role} />
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Logout"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            >
+              <LogOut className="h-4 w-4 shrink-0" />
+              <span>Logout</span>
+            </button>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 sm:p-6">
+        <main className="mx-auto w-full max-w-[1400px] flex-1 p-4 pb-24 sm:p-6 md:pb-6">
           {children}
         </main>
+
+        {/* Mobile Bottom Quick-Action Bar (<768px) */}
+        <nav
+          aria-label="Mobile admin quick navigation"
+          className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-zinc-200 bg-white md:hidden"
+        >
+          {MOBILE_ADMIN_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = pathname === tab.href;
+            const loadingThis = isPending && pendingHref === tab.href;
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo(tab.href);
+                }}
+                className={cn(
+                  "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40",
+                  active
+                    ? "bg-blue-50/70 text-blue-700"
+                    : loadingThis
+                    ? "bg-blue-50/40 text-blue-600"
+                    : "text-zinc-600 hover:text-zinc-950"
+                )}
+              >
+                <Icon className={cn("h-4 w-4", loadingThis && "animate-pulse")} />
+                <span>{tab.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
       </div>
 
       {/* Global Quick Scan & Inline Stock Adjust Dialog */}
@@ -451,7 +503,7 @@ export function AdminShell({
                         );
                       }}
                       aria-label="Quick Adjust Mode"
-                      className="min-h-10 rounded-md border border-zinc-300 bg-white px-2.5 text-xs font-medium"
+                      className="min-h-11 rounded-md border border-zinc-300 bg-white px-2.5 text-base font-medium sm:text-xs"
                     >
                       <option value="ADD">Add Stock (+)</option>
                       <option value="REMOVE">Remove Stock (-)</option>
@@ -467,7 +519,7 @@ export function AdminShell({
                       value={quickValue}
                       onChange={(e) => setQuickValue(Number(e.target.value))}
                       aria-label="Quick Adjust Qty"
-                      className="min-h-10 rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-sm tabular-nums"
+                      className="min-h-11 rounded-md border border-zinc-300 bg-white px-2.5 font-mono text-base tabular-nums sm:text-sm"
                     />
                   </div>
                   <input
@@ -477,12 +529,12 @@ export function AdminShell({
                     onChange={(e) => setQuickReason(e.target.value)}
                     placeholder="Reason for change (min 3 characters)"
                     aria-label="Quick Adjust Reason"
-                    className="min-h-10 w-full rounded-md border border-zinc-300 bg-white px-3 text-xs"
+                    className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base sm:text-xs"
                   />
                   <button
                     type="submit"
                     disabled={quickBusy}
-                    className="min-h-10 w-full rounded-md bg-blue-700 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+                    className="min-h-11 w-full rounded-md bg-blue-700 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
                   >
                     {quickBusy ? "Updating..." : "Save Stock Update"}
                   </button>

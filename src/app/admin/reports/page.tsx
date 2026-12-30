@@ -139,6 +139,11 @@ export default function AdminReportsPage() {
   const [mechanicCustody, setMechanicCustody] = useState<MechanicCustodyRow[]>([]);
   const [gstRegister, setGstRegister] = useState<GstRegisterRow[]>([]);
   const [movementAudit, setMovementAudit] = useState<MovementAuditRow[]>([]);
+  const [todayStamp, setTodayStamp] = useState("");
+
+  useEffect(() => {
+    setTodayStamp(new Date().toISOString().slice(0, 10));
+  }, []);
 
   const loadReports = useCallback(async () => {
     setLoading(true);
@@ -347,7 +352,7 @@ export default function AdminReportsPage() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-zinc-900 px-3 text-xs font-medium text-white hover:bg-zinc-800"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-zinc-900 px-3 text-xs font-medium text-white hover:bg-zinc-800"
           >
             <Printer className="h-3.5 w-3.5" />
             Print Report
@@ -362,7 +367,7 @@ export default function AdminReportsPage() {
             value={warehouseId}
             onChange={(e) => setWarehouseId(e.target.value)}
             aria-label="Report Warehouse Filter"
-            className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 text-xs font-medium"
+            className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-base font-medium sm:text-xs"
           >
             <option value="">All Warehouses</option>
             {warehouses.map((w) => (
@@ -377,7 +382,7 @@ export default function AdminReportsPage() {
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
             aria-label="Date From"
-            className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 font-mono text-xs"
+            className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-base sm:text-xs"
           />
 
           <input
@@ -385,14 +390,14 @@ export default function AdminReportsPage() {
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
             aria-label="Date To"
-            className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 font-mono text-xs"
+            className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-base sm:text-xs"
           />
 
           <select
             value={sourceType}
             onChange={(e) => setSourceType(e.target.value)}
             aria-label="Invoice Source Filter"
-            className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 text-xs font-medium"
+            className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-base font-medium sm:text-xs"
           >
             <option value="ALL">All Sources</option>
             <option value="ORDER">Customer Orders</option>
@@ -406,7 +411,7 @@ export default function AdminReportsPage() {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search product, box ID, or invoice..."
               aria-label="Report Search"
-              className="min-h-10 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-3 font-mono text-xs"
+              className="min-h-11 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-3 font-mono text-base sm:text-xs"
             />
           </div>
 
@@ -414,7 +419,7 @@ export default function AdminReportsPage() {
             type="button"
             disabled={loading}
             onClick={() => void loadReports()}
-            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
@@ -427,7 +432,7 @@ export default function AdminReportsPage() {
           Lisco CRM Report — {activeTab.toUpperCase()}
         </h2>
         <p className="text-xs">
-          Generated: {new Date().toISOString().slice(0, 10)}
+          {todayStamp ? `Generated: ${todayStamp}` : "Generated report"}
           {dateFrom ? ` • From: ${dateFrom}` : ""}
           {dateTo ? ` • To: ${dateTo}` : ""}
         </p>
@@ -439,25 +444,60 @@ export default function AdminReportsPage() {
         className="space-y-4"
       >
         <TabsList className="no-print flex-wrap h-auto gap-1">
-          <TabsTrigger value="stock" className="min-h-10">
+          <TabsTrigger value="stock" className="min-h-11">
             Stock Summary ({stockSummary.length})
           </TabsTrigger>
-          <TabsTrigger value="boxes" className="min-h-10">
+          <TabsTrigger value="boxes" className="min-h-11">
             Boxes ({boxInventory.length})
           </TabsTrigger>
-          <TabsTrigger value="mechanics" className="min-h-10">
+          <TabsTrigger value="mechanics" className="min-h-11">
             Mechanic Parts ({mechanicCustody.length})
           </TabsTrigger>
-          <TabsTrigger value="gst" className="min-h-10">
+          <TabsTrigger value="gst" className="min-h-11">
             GST Tax Register ({gstRegister.length})
           </TabsTrigger>
-          <TabsTrigger value="audit" className="min-h-10">
+          <TabsTrigger value="audit" className="min-h-11">
             Stock History ({movementAudit.length})
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="stock">
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+          <div className="no-print space-y-2 sm:hidden">
+            {stockSummary.length === 0 ? (
+              <Card>
+                <CardContent className="py-6 text-center text-xs text-zinc-500">
+                  No stock summary rows match filters.
+                </CardContent>
+              </Card>
+            ) : (
+              stockSummary.map((r) => (
+                <Card key={`m-${r.warehouseCode}:${r.sku}`}>
+                  <CardContent className="space-y-2 pt-3.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-mono font-semibold text-zinc-950">
+                          {r.sku} • {r.warehouseCode}
+                        </p>
+                        <p className="text-[11px] text-zinc-500">{r.title}</p>
+                      </div>
+                      <strong className="font-mono tabular-nums text-emerald-700">
+                        {formatInr(r.availableValueInr)}
+                      </strong>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px] tabular-nums">
+                      <div className="rounded bg-emerald-50 p-1.5 text-emerald-800">Avail: <strong>{r.available}</strong></div>
+                      <div className="rounded bg-amber-50 p-1.5 text-amber-800">Mech: <strong>{r.reservedMechanic}</strong></div>
+                      <div className="rounded bg-sky-50 p-1.5 text-sky-800">Ord: <strong>{r.reservedOrder}</strong></div>
+                      <div className="rounded bg-violet-50 p-1.5 text-violet-800">Trf: <strong>{r.inTransit}</strong></div>
+                      <div className="rounded bg-indigo-50 p-1.5 text-indigo-800">Sold: <strong>{r.sold}</strong></div>
+                      <div className="rounded bg-rose-50 p-1.5 text-rose-800">Dmg: <strong>{r.damaged}</strong></div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
+          <div className="hidden overflow-x-auto rounded-lg border border-zinc-200 bg-white sm:block print:block">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>
@@ -509,7 +549,36 @@ export default function AdminReportsPage() {
         </TabsContent>
 
         <TabsContent value="boxes">
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+          <div className="no-print space-y-2 sm:hidden">
+            {boxInventory.map((b) => (
+              <Card key={`mb-${b.id}`}>
+                <CardContent className="space-y-2 pt-3.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <Link
+                        href={`/admin/inventory/scanner?barcode=${encodeURIComponent(b.barcode)}`}
+                        className="font-mono font-semibold text-blue-700 hover:underline"
+                      >
+                        {b.barcode}
+                      </Link>
+                      <p className="font-mono text-[11px] text-zinc-500">
+                        {b.warehouseCode} • {b.sku} {b.lotNo ? `• ${b.lotNo}` : ""}
+                      </p>
+                    </div>
+                    <StatusBadge status={b.status} />
+                  </div>
+                  <div className="grid grid-cols-5 gap-1 font-mono text-[11px] tabular-nums">
+                    <div className="rounded bg-zinc-50 p-1.5">Init: <strong>{b.initialQty}</strong></div>
+                    <div className="rounded bg-emerald-50 p-1.5 text-emerald-800">Avl: <strong>{b.availableQty}</strong></div>
+                    <div className="rounded bg-amber-50 p-1.5 text-amber-800">Lck: <strong>{b.lockedQty}</strong></div>
+                    <div className="rounded bg-indigo-50 p-1.5 text-indigo-800">Sld: <strong>{b.soldQty}</strong></div>
+                    <div className="rounded bg-rose-50 p-1.5 text-rose-800">Dmg: <strong>{b.damagedQty}</strong></div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-lg border border-zinc-200 bg-white sm:block print:block">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>
@@ -557,7 +626,27 @@ export default function AdminReportsPage() {
         </TabsContent>
 
         <TabsContent value="mechanics">
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+          <div className="no-print space-y-2 sm:hidden">
+            {mechanicCustody.map((m) => (
+              <Card key={`mm-${m.mechanicId}`}>
+                <CardContent className="space-y-2 pt-3.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-zinc-950">{m.name}</span>
+                    <span className="font-mono text-[11px] text-zinc-500">{m.empCode || "—"}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px] tabular-nums">
+                    <div className="rounded bg-zinc-50 p-1.5">Iss: <strong>{m.issued}</strong></div>
+                    <div className="rounded bg-emerald-50 p-1.5">Ret: <strong>{m.returned}</strong></div>
+                    <div className="rounded bg-indigo-50 p-1.5">Sold: <strong>{m.sold}</strong></div>
+                    <div className="rounded bg-rose-50 p-1.5">Dmg: <strong>{m.damaged}</strong></div>
+                    <div className="rounded bg-amber-50 p-1.5 text-amber-800">Pend: <strong>{m.openPending}</strong></div>
+                    <div className="rounded bg-rose-50 p-1.5 text-rose-700 font-semibold">{formatInr(m.penaltyTotal)}</div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-lg border border-zinc-200 bg-white sm:block print:block">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>
@@ -594,7 +683,40 @@ export default function AdminReportsPage() {
         </TabsContent>
 
         <TabsContent value="gst">
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+          <div className="no-print space-y-2 sm:hidden">
+            {gstRegister.map((g) => (
+              <Card key={`mg-${g.id}`}>
+                <CardContent className="space-y-2 pt-3.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-mono font-semibold text-zinc-950">{g.invoiceNo}</p>
+                      <p className="text-[11px] text-zinc-500">
+                        {g.finalizedAt.slice(0, 10)} • {g.warehouseCode} • {g.referenceNo}
+                      </p>
+                    </div>
+                    <StatusBadge status={g.sourceType} />
+                  </div>
+                  <p className="font-medium text-zinc-900">
+                    {g.customerName} <span className="font-mono text-[11px] text-zinc-500">{g.customerGstin}</span>
+                  </p>
+                  <div className="flex items-center justify-between gap-2 rounded border border-zinc-200 bg-zinc-50 p-2 font-mono tabular-nums">
+                    <span>Taxable {formatInr(g.subtotal)}</span>
+                    <strong className="text-zinc-950">{formatInr(g.totalAmount)}</strong>
+                  </div>
+                  <a
+                    href={`/api/files/${g.fileId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded border border-zinc-300 bg-white text-xs font-medium text-zinc-900 hover:bg-zinc-50"
+                  >
+                    <FileDown className="h-3.5 w-3.5 text-blue-700" />
+                    Download PDF
+                  </a>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-lg border border-zinc-200 bg-white sm:block print:block">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>
@@ -664,7 +786,32 @@ export default function AdminReportsPage() {
         </TabsContent>
 
         <TabsContent value="audit">
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+          <div className="no-print space-y-2 sm:hidden">
+            {movementAudit.map((m) => (
+              <Card key={`ma-${m.id}`}>
+                <CardContent className="space-y-1.5 pt-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <Link
+                      href={`/admin/inventory/scanner?barcode=${encodeURIComponent(m.barcode)}`}
+                      className="font-mono font-semibold text-blue-700 hover:underline"
+                    >
+                      {m.barcode}
+                    </Link>
+                    <StatusBadge status={m.movementType} />
+                  </div>
+                  <p className="font-mono text-[11px] text-zinc-500">
+                    {m.createdAt.slice(0, 19).replace("T", " ")} • {m.warehouseCode} • {m.sku}
+                  </p>
+                  <div className="flex items-center justify-between font-mono text-xs tabular-nums">
+                    <span>Delta: <strong>{m.qtyDelta > 0 ? `+${m.qtyDelta}` : m.qtyDelta}</strong></span>
+                    <span>Avail: <strong>{m.availableAfter}</strong></span>
+                  </div>
+                  <p className="text-[11px] text-zinc-600">{m.actorName} — {m.note}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-lg border border-zinc-200 bg-white sm:block print:block">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>
