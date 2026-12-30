@@ -60,10 +60,10 @@ export default function LoginPage() {
           </div>
           <div>
             <h1 className="text-xl font-semibold tracking-tight text-zinc-950">
-              Lisco Inventory &amp; Custody CRM
+              Lisco Inventory &amp; Service Portal
             </h1>
             <p className="text-xs text-zinc-500">
-              Multi-Warehouse Barcode, Dispatch &amp; Mechanic Portal
+              Manage stock, orders, field jobs, and GST billing
             </p>
           </div>
         </div>
@@ -134,7 +134,7 @@ export default function LoginPage() {
               className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100"
             >
               <Boxes className="h-3.5 w-3.5 text-emerald-700" />
-              WH Operator
+              Warehouse Operator
             </button>
             <button
               type="button"
@@ -142,7 +142,7 @@ export default function LoginPage() {
               className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
             >
               <Wrench className="h-3.5 w-3.5 text-amber-700" />
-              Mechanic PWA (Sanju • MECH-01)
+              Field Mechanic (Sanju • MECH-01)
             </button>
           </div>
         </div>

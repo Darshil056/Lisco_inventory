@@ -224,7 +224,7 @@ function OrdersContent() {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Failed to lock order");
         toast.success(
-          `Order ${json.order.orderNumber} locked (RESERVED_ORDER) & Medusa stock updated`
+          `Order ${json.order.orderNumber} created — stock reserved and online store updated`
         );
         resetField("orderNumber");
         resetField("customerName");
@@ -250,7 +250,7 @@ function OrdersContent() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Cancel failed");
-      toast.info("Order cancelled and RESERVED stock released back to AVAILABLE");
+      toast.info("Order cancelled and reserved stock returned to available inventory");
       await loadOrders();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error");
@@ -387,7 +387,7 @@ function OrdersContent() {
         );
       } else {
         toast.success(
-          `Invoiced (${json.invoice.invoiceNo}) • Units SOLD & Medusa tracking synced`
+          `Invoiced (${json.invoice.invoiceNo}) — items marked sold and tracking synced`
         );
       }
       await loadOrders();
@@ -402,10 +402,10 @@ function OrdersContent() {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          Module 5: Medusa Order Locks &amp; Dispatch Gate
+          Customer Orders &amp; Dispatch
         </h1>
         <p className="text-xs text-zinc-500">
-          Orders lock stock as <span className="font-mono">RESERVED_ORDER</span>. Dispatch requires scanned box stickers + mandatory Courier &amp; Tracking Number, and transitions units to <span className="font-mono">SOLD</span> only inside the SalesInvoice transaction.
+          Reserve stock for orders, scan boxes while packing, add courier tracking details, and generate the GST invoice.
         </p>
       </div>
 
@@ -414,14 +414,14 @@ function OrdersContent() {
           <div className="flex items-center gap-2">
             <ScanBarcode className="h-4 w-4 text-sky-700" />
             <span>
-              Scan Hub Box Filter:{" "}
+              Filtered by Box:{" "}
               <strong className="font-mono">{barcodeFilter}</strong>{" "}
               {filterBox
-                ? `(${filterBox.warehouse.code} • ${filterBox.product.sku} • Avail ${filterBox.availableQty})`
+                ? `(${filterBox.warehouse.code} • ${filterBox.product.sku} • In Stock: ${filterBox.availableQty})`
                 : ""}
               {matchingOrderIds.size > 0
-                ? ` — ${matchingOrderIds.size} matching allocated order(s)`
-                : " — pre-filled only on warehouse + SKU matching orders"}
+                ? ` — ${matchingOrderIds.size} matching order(s)`
+                : " — showing matching warehouse and product orders"}
             </span>
           </div>
           <button
@@ -439,7 +439,7 @@ function OrdersContent() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm font-semibold">
             <ShoppingCart className="h-4 w-4 text-sky-700" />
-            Create / Simulate Medusa Order Lock
+            New Customer Order
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -506,7 +506,7 @@ function OrdersContent() {
                 className="inline-flex min-h-11 items-center gap-2 rounded-md bg-sky-700 px-4 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 <Plus className="h-4 w-4" />
-                {isSubmitting ? "Locking..." : "Lock Order Reservation"}
+                {isSubmitting ? "Creating..." : "Create Order & Reserve Stock"}
               </button>
             </div>
           </form>
@@ -544,7 +544,7 @@ function OrdersContent() {
                     {hasMismatchFilter && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
                         <AlertTriangle className="h-3 w-3" />
-                        Box {barcodeFilter} does not match WH/SKU
+                        Box {barcodeFilter} is for a different warehouse or product
                       </span>
                     )}
                     <StatusBadge status={order.status} />
@@ -577,7 +577,7 @@ function OrdersContent() {
                   <div className="space-y-2.5 rounded-md border border-zinc-200 bg-zinc-50 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-zinc-600">
-                        Verify Shelf Boxes + Mandatory Courier &amp; Tracking
+                        Pack Boxes &amp; Add Shipping Details
                       </span>
                       <button
                         type="button"
@@ -591,7 +591,7 @@ function OrdersContent() {
                         <ScanBarcode className="h-3.5 w-3.5" />
                         {scannerOrderId === order.id
                           ? "Hide Scanner"
-                          : "Scan Box Sticker"}
+                          : "Scan Box"}
                       </button>
                     </div>
 

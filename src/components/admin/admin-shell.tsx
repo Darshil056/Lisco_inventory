@@ -43,28 +43,28 @@ import type { SessionPayload } from "@/lib/session";
 
 const NAV_GROUPS = [
   {
-    label: "Warehouse Operations",
+    label: "Stock & Warehouse",
     items: [
-      { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/admin/inventory/scanner", label: "Scan Hub", icon: Barcode },
-      { href: "/admin/inventory/incoming", label: "Box Intake", icon: PackagePlus },
-      { href: "/admin/transfers", label: "WH Transfers", icon: ArrowLeftRight },
+      { href: "/admin/dashboard", label: "Overview", icon: LayoutDashboard },
+      { href: "/admin/inventory/scanner", label: "Scan Box", icon: Barcode },
+      { href: "/admin/inventory/incoming", label: "Receive Stock", icon: PackagePlus },
+      { href: "/admin/transfers", label: "Warehouse Transfers", icon: ArrowLeftRight },
     ],
   },
   {
-    label: "Fulfillment & Field",
+    label: "Orders & Field Team",
     items: [
-      { href: "/admin/orders", label: "Medusa Orders", icon: ShoppingCart },
-      { href: "/admin/mechanics/requests", label: "Mech Requests", icon: Wrench },
-      { href: "/admin/mechanics/returns", label: "Mech Returns", icon: ClipboardCheck },
+      { href: "/admin/orders", label: "Customer Orders", icon: ShoppingCart },
+      { href: "/admin/mechanics/requests", label: "Part Requests", icon: Wrench },
+      { href: "/admin/mechanics/returns", label: "Part Returns", icon: ClipboardCheck },
       { href: "/admin/invoices", label: "GST Invoices", icon: FileText },
     ],
   },
   {
-    label: "Governance",
+    label: "Reports & Setup",
     items: [
       { href: "/admin/reports", label: "Reports", icon: BarChart3 },
-      { href: "/admin/settings", label: "Settings & Sync", icon: Settings },
+      { href: "/admin/settings", label: "Settings", icon: Settings },
     ],
   },
 ];
@@ -171,7 +171,7 @@ export function AdminShell({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Stock adjustment failed");
       toast.success(
-        `Adjusted ${quickBox.barcode}: Available = ${json.box.availableQty}`
+        `Updated ${quickBox.barcode}: In Stock = ${json.box.availableQty}`
       );
       await handleQuickLookup(quickBox.barcode);
       router.refresh();
@@ -263,7 +263,7 @@ export function AdminShell({
               <span className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-700 text-xs font-bold text-white">
                 L
               </span>
-              <span className="text-sm">Lisco Ops CRM</span>
+              <span className="text-sm">Lisco Inventory</span>
             </Link>
           )}
           <button
@@ -325,7 +325,7 @@ export function AdminShell({
               href="/admin/inventory/scanner"
               className="hidden sm:inline-flex min-h-10 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100"
             >
-              <span>Scan Hub</span>
+              <span>Scan Box</span>
             </Link>
           </div>
 
@@ -349,10 +349,10 @@ export function AdminShell({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <Barcode className="h-4 w-4 text-blue-700" />
-              Global Quick Box Scan &amp; Stock Adjust
+              Quick Scan &amp; Update Stock
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Scan any <span className="font-mono">BX-...</span> barcode or QR link to inspect live counts or adjust shelf stock without leaving your current page.
+              Scan any box barcode or QR label to check live stock counts or update quantities without leaving this page.
             </DialogDescription>
           </DialogHeader>
 
@@ -379,8 +379,8 @@ export function AdminShell({
                     — {quickBox.product.title}
                   </p>
                   <p className="text-[11px] text-zinc-500">
-                    WH: <span className="font-mono">{quickBox.warehouse.code}</span>
-                    {quickBox.lotNo ? ` • Lot: ${quickBox.lotNo}` : ""}
+                    Warehouse: <span className="font-mono">{quickBox.warehouse.code}</span>
+                    {quickBox.lotNo ? ` • Batch: ${quickBox.lotNo}` : ""}
                   </p>
                 </div>
 
@@ -391,20 +391,20 @@ export function AdminShell({
                   onClick={() => setQuickScanOpen(false)}
                   className="inline-flex min-h-9 items-center gap-1 rounded-md border border-blue-200 bg-white px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
                 >
-                  Open Full Scan Hub
+                  Open Full Scan Page
                   <ExternalLink className="h-3 w-3" />
                 </Link>
               </div>
 
               <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7 font-mono text-xs tabular-nums">
                 {[
-                  { label: "Init", val: quickBox.initialQty, cls: "text-zinc-900" },
-                  { label: "Avail", val: quickBox.availableQty, cls: "text-emerald-700" },
-                  { label: "Mech", val: quickBox.reservedMechanicQty, cls: "text-amber-700" },
+                  { label: "Starting", val: quickBox.initialQty, cls: "text-zinc-900" },
+                  { label: "In Stock", val: quickBox.availableQty, cls: "text-emerald-700" },
+                  { label: "Mechanic", val: quickBox.reservedMechanicQty, cls: "text-amber-700" },
                   { label: "Order", val: quickBox.reservedOrderQty, cls: "text-sky-700" },
                   { label: "Transit", val: quickBox.inTransitQty, cls: "text-violet-700" },
                   { label: "Sold", val: quickBox.soldQty, cls: "text-indigo-700" },
-                  { label: "Dmg", val: quickBox.damagedQty, cls: "text-rose-700" },
+                  { label: "Damaged", val: quickBox.damagedQty, cls: "text-rose-700" },
                 ].map((b) => (
                   <div
                     key={b.label}
@@ -453,9 +453,9 @@ export function AdminShell({
                       aria-label="Quick Adjust Mode"
                       className="min-h-10 rounded-md border border-zinc-300 bg-white px-2.5 text-xs font-medium"
                     >
-                      <option value="ADD">ADD (+)</option>
-                      <option value="REMOVE">REMOVE (-)</option>
-                      <option value="SET_EXACT">SET EXACT</option>
+                      <option value="ADD">Add Stock (+)</option>
+                      <option value="REMOVE">Remove Stock (-)</option>
+                      <option value="SET_EXACT">Set Exact Count</option>
                     </select>
                     <input
                       required
@@ -475,7 +475,7 @@ export function AdminShell({
                     minLength={3}
                     value={quickReason}
                     onChange={(e) => setQuickReason(e.target.value)}
-                    placeholder="Reason for stock adjustment (min 3 chars)"
+                    placeholder="Reason for change (min 3 characters)"
                     aria-label="Quick Adjust Reason"
                     className="min-h-10 w-full rounded-md border border-zinc-300 bg-white px-3 text-xs"
                   />
@@ -484,7 +484,7 @@ export function AdminShell({
                     disabled={quickBusy}
                     className="min-h-10 w-full rounded-md bg-blue-700 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-50"
                   >
-                    {quickBusy ? "Adjusting..." : "Apply Quick Stock Change"}
+                    {quickBusy ? "Updating..." : "Save Stock Update"}
                   </button>
                 </form>
               )}

@@ -244,10 +244,10 @@ export default function MechanicRequestsAdminPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-            Module 6A: Mechanic Part Requests &amp; Custody Issuance Gate
+            Mechanic Part Requests
           </h1>
           <p className="text-xs text-zinc-500">
-            Mechanic requests have 0% stock impact until Admin approves/cuts/swaps and scans a physical Box into Van Custody (<span className="font-mono">RESERVED_MECHANIC</span>).
+            Approve part requests and pick a box to issue them. Stock updates only after you issue the parts.
           </p>
         </div>
 
@@ -258,12 +258,12 @@ export default function MechanicRequestsAdminPage() {
               className="inline-flex min-h-11 items-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800"
             >
               <Plus className="h-4 w-4" />
-              New Service Ticket
+              New Service Job
             </button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Assign Field Service Ticket</DialogTitle>
+              <DialogTitle>New Service Job</DialogTitle>
             </DialogHeader>
             <form onSubmit={handleCreateTicket} className="space-y-3">
               <input
@@ -413,7 +413,7 @@ export default function MechanicRequestsAdminPage() {
                 <CardContent className="space-y-3">
                   <div className="flex flex-wrap items-center gap-4 text-xs">
                     <span>
-                      Requested SKU:{" "}
+                      Requested Product:{" "}
                       <strong className="font-mono">{req.product.sku}</strong> (
                       {req.product.title})
                     </span>
@@ -422,7 +422,7 @@ export default function MechanicRequestsAdminPage() {
                     </span>
                     {req.approvedQty > 0 ? (
                       <span className="font-mono tabular-nums text-emerald-700">
-                        Issued Qty: <strong>{req.approvedQty}</strong>
+                        Issued: <strong>{req.approvedQty}</strong>
                       </span>
                     ) : null}
                   </div>
@@ -439,7 +439,7 @@ export default function MechanicRequestsAdminPage() {
                             return next;
                           });
                         }}
-                        aria-label="Swap SKU"
+                        aria-label="Change Product"
                         className="min-h-11 rounded-md border border-zinc-300 bg-white px-2.5 text-xs"
                       >
                         {products.map((p) => (
@@ -460,7 +460,7 @@ export default function MechanicRequestsAdminPage() {
                             [req.id]: Number(e.target.value),
                           }))
                         }
-                        aria-label="Approve Qty"
+                        aria-label="Quantity to Issue"
                         className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm tabular-nums"
                       />
 

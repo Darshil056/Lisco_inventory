@@ -253,10 +253,10 @@ function ScannerContent() {
     <div className="space-y-6">
       <div className="no-print">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          Module 3: Universal Live Box Scan Hub
+          Scan Box &amp; Manage Stock
         </h1>
         <p className="text-xs text-zinc-500">
-          USB/Bluetooth keyboard-wedge scanner or mobile camera. Displays real-time BoxBatch accounting buckets &amp; 6 contextual actions.
+          Scan a box barcode or use your camera to check live stock counts and take quick actions.
         </p>
       </div>
 
@@ -270,7 +270,7 @@ function ScannerContent() {
         <div className="space-y-6">
           {isBoxDepleted && (
             <div className="no-print rounded-lg border border-zinc-300 bg-zinc-100 p-4 text-sm font-medium text-zinc-700">
-              EMPTY BOX BANNER: This carton has 0 available and 0 reserved units. Only audit history and label reprint are enabled.
+              This box is empty. You can still view its activity history or reprint its label.
             </div>
           )}
 
@@ -294,18 +294,18 @@ function ScannerContent() {
                 </p>
               </div>
               <p className="font-mono text-xs text-zinc-500 tabular-nums">
-                Invariant: {box.initialQty} = {box.availableQty}+{box.reservedMechanicQty}+{box.reservedOrderQty}+{box.inTransitQty}+{box.soldQty}+{box.damagedQty}
+                Total Check: {box.initialQty} items accounted for
               </p>
             </CardHeader>
 
             <CardContent className="space-y-5">
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
                 {[
-                  { label: "Initial", val: box.initialQty, cls: "text-zinc-900" },
-                  { label: "Available", val: box.availableQty, cls: "text-emerald-700" },
-                  { label: "Res (Mech)", val: box.reservedMechanicQty, cls: "text-amber-700" },
-                  { label: "Res (Order)", val: box.reservedOrderQty, cls: "text-sky-700" },
-                  { label: "In-Transit", val: box.inTransitQty, cls: "text-violet-700" },
+                  { label: "Starting", val: box.initialQty, cls: "text-zinc-900" },
+                  { label: "In Stock", val: box.availableQty, cls: "text-emerald-700" },
+                  { label: "Mechanic", val: box.reservedMechanicQty, cls: "text-amber-700" },
+                  { label: "Order", val: box.reservedOrderQty, cls: "text-sky-700" },
+                  { label: "In Transit", val: box.inTransitQty, cls: "text-violet-700" },
                   { label: "Sold", val: box.soldQty, cls: "text-indigo-700" },
                   { label: "Damaged", val: box.damagedQty, cls: "text-rose-700" },
                 ].map((bucket) => (
@@ -326,7 +326,7 @@ function ScannerContent() {
               {/* 6 Contextual Quick Actions */}
               <div className="space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                  6 Contextual Quick Actions
+                  Quick Actions
                 </p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   <button
@@ -407,7 +407,7 @@ function ScannerContent() {
                     className="inline-flex min-h-11 items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 text-sm font-medium text-blue-900 hover:bg-blue-100 disabled:opacity-40 sm:col-span-2 lg:col-span-3"
                   >
                     <SlidersHorizontal className="h-4 w-4" />
-                    7. Adjust / Change Stock (ADD / REMOVE / SET EXACT)
+                    Adjust Stock
                   </button>
                 </div>
               </div>
@@ -459,7 +459,7 @@ function ScannerContent() {
                       disabled={actionBusy !== null}
                       className="min-h-11 rounded-md bg-amber-700 px-4 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-50"
                     >
-                      {actionBusy === "ISSUE_MECH" ? "Issuing..." : "Confirm Van Issue"}
+                      {actionBusy === "ISSUE_MECH" ? "Issuing..." : "Confirm Issue"}
                     </button>
                   </form>
                 )
@@ -540,10 +540,10 @@ function ScannerContent() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-blue-950">
-                      Direct Box Stock Adjustment (Ledger Movement: ADJUSTMENT)
+                      Update Stock Count
                     </span>
                     <span className="font-mono tabular-nums text-blue-900">
-                      Preview: Available{" "}
+                      New In-Stock Count:{" "}
                       <strong>{box.availableQty}</strong> →{" "}
                       <strong>
                         {adjustMode === "ADD"
@@ -565,9 +565,9 @@ function ScannerContent() {
                       aria-label="Adjustment Mode"
                       className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium"
                     >
-                      <option value="ADD">ADD (+)</option>
-                      <option value="REMOVE">REMOVE (-)</option>
-                      <option value="SET_EXACT">SET EXACT</option>
+                      <option value="ADD">Add Stock (+)</option>
+                      <option value="REMOVE">Remove Stock (-)</option>
+                      <option value="SET_EXACT">Set Exact Count</option>
                     </select>
                     <input
                       required
@@ -591,7 +591,7 @@ function ScannerContent() {
                       minLength={3}
                       value={adjustReason}
                       onChange={(e) => setAdjustReason(e.target.value)}
-                      placeholder="Mandatory audit reason..."
+                      placeholder="Reason for change (required)"
                       aria-label="Adjustment Reason"
                       className="min-h-11 rounded-md border border-zinc-300 bg-white px-3 text-sm sm:col-span-2"
                     />
@@ -618,18 +618,18 @@ function ScannerContent() {
           <Card className="no-print">
             <CardHeader>
               <CardTitle className="text-sm font-semibold">
-                Box Audit History ({box.ledgers.length})
+                Box Activity History ({box.ledgers.length})
               </CardTitle>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-zinc-200 text-zinc-500">
                   <tr>
-                    <th className="py-2 pr-3">Movement</th>
-                    <th className="py-2 pr-3 text-right">Delta</th>
-                    <th className="py-2 pr-3 text-right">Avail After</th>
+                    <th className="py-2 pr-3">Action</th>
+                    <th className="py-2 pr-3 text-right">Change</th>
+                    <th className="py-2 pr-3 text-right">In Stock After</th>
                     <th className="py-2 pr-3">Note</th>
-                    <th className="py-2">Actor</th>
+                    <th className="py-2">Updated By</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200">

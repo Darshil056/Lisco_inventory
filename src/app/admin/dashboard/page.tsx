@@ -187,7 +187,7 @@ export default function AdminDashboardPage() {
     },
     {
       accessorKey: "sku",
-      header: "SKU",
+      header: "Product",
       cell: ({ row }) => (
         <div>
           <p className="font-mono text-xs font-semibold text-zinc-900">
@@ -206,7 +206,7 @@ export default function AdminDashboardPage() {
     },
     {
       accessorKey: "available",
-      header: "Available",
+      header: "In Stock",
       cell: ({ row }) => (
         <span className="font-mono font-semibold text-emerald-700 tabular-nums">
           {row.original.available}
@@ -215,7 +215,7 @@ export default function AdminDashboardPage() {
     },
     {
       accessorKey: "reservedMechanic",
-      header: "Mech Bag",
+      header: "With Mechanics",
       cell: ({ row }) => (
         <span className="font-mono text-amber-700 tabular-nums">
           {row.original.reservedMechanic}
@@ -224,7 +224,7 @@ export default function AdminDashboardPage() {
     },
     {
       accessorKey: "reservedOrder",
-      header: "Order Lock",
+      header: "For Orders",
       cell: ({ row }) => (
         <span className="font-mono text-sky-700 tabular-nums">
           {row.original.reservedOrder}
@@ -284,10 +284,10 @@ export default function AdminDashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-950 sm:text-2xl">
-            Multi-Warehouse Operations Dashboard
+            Operations Overview
           </h1>
           <p className="text-xs text-zinc-500">
-            Real-time physical box buckets, mechanic custody dues, StockLedger &amp; Medusa Sync health.
+            Live stock levels, issued parts, stock history, and online store sync status.
           </p>
         </div>
 
@@ -297,14 +297,14 @@ export default function AdminDashboardPage() {
             className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100"
           >
             <Wrench className="h-3.5 w-3.5" />
-            Mech Requests ({data?.openRequestsCount ?? 0})
+            Part Requests ({data?.openRequestsCount ?? 0})
           </Link>
           <Link
             href="/admin/invoices"
             className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-900 hover:bg-blue-100"
           >
             <ShieldAlert className="h-3.5 w-3.5" />
-            Billing Queue ({data?.openBillingCount ?? 0})
+            Pending Invoices ({data?.openBillingCount ?? 0})
           </Link>
           <button
             type="button"
@@ -345,7 +345,7 @@ export default function AdminDashboardPage() {
               setSearchText(e.target.value);
               setLedgerPage(0);
             }}
-            placeholder="Filter by SKU, Box BX-..., or Reference..."
+            placeholder="Search by product, box ID, or reference..."
             className="min-h-10 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-3 font-mono text-xs"
           />
         </div>
@@ -356,7 +356,7 @@ export default function AdminDashboardPage() {
         <Card>
           <CardHeader className="pb-1 pt-3 px-4">
             <CardTitle className="text-[11px] font-semibold uppercase text-emerald-700">
-              Available (Sellable)
+              In Stock
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-3">
@@ -368,7 +368,7 @@ export default function AdminDashboardPage() {
         <Card>
           <CardHeader className="pb-1 pt-3 px-4">
             <CardTitle className="text-[11px] font-semibold uppercase text-amber-700">
-              Reserved (Mech)
+              With Mechanics
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-3">
@@ -380,7 +380,7 @@ export default function AdminDashboardPage() {
         <Card>
           <CardHeader className="pb-1 pt-3 px-4">
             <CardTitle className="text-[11px] font-semibold uppercase text-sky-700">
-              Reserved (Order)
+              Reserved for Orders
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-3">
@@ -392,7 +392,7 @@ export default function AdminDashboardPage() {
         <Card>
           <CardHeader className="pb-1 pt-3 px-4">
             <CardTitle className="text-[11px] font-semibold uppercase text-violet-700">
-              In-Transit
+              In Transit
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-3">
@@ -404,7 +404,7 @@ export default function AdminDashboardPage() {
         <Card>
           <CardHeader className="pb-1 pt-3 px-4">
             <CardTitle className="text-[11px] font-semibold uppercase text-indigo-700">
-              Sold (Invoiced)
+              Sold
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-3">
@@ -416,7 +416,7 @@ export default function AdminDashboardPage() {
         <Card>
           <CardHeader className="pb-1 pt-3 px-4">
             <CardTitle className="text-[11px] font-semibold uppercase text-rose-700">
-              Lost / Damaged
+              Damaged / Lost
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-3">
@@ -436,8 +436,8 @@ export default function AdminDashboardPage() {
           <DataTable
             columns={stockColumns}
             data={data?.stockMatrix ?? []}
-            emptyTitle="No physical boxes in stock"
-            emptyDescription="Start by receiving cartons in Box Intake."
+            emptyTitle="No boxes in stock yet"
+            emptyDescription="Start by adding incoming boxes in Receive Stock."
           />
         </div>
 
@@ -456,18 +456,18 @@ export default function AdminDashboardPage() {
       {/* Mechanic Custody & Penalty Dues */}
       <div className="space-y-2">
         <h2 className="text-sm font-semibold text-zinc-900">
-          Mechanic Custody &amp; Loss Penalty Ledger
+          Mechanic Parts &amp; Damage Charges
         </h2>
         <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-600">
               <tr>
                 <th className="px-4 py-2.5 font-semibold">Mechanic</th>
-                <th className="px-4 py-2.5 font-semibold">Emp Code</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Open Bag Qty</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Invoiced Sold</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Lost/Damaged</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Penalty Dues</th>
+                <th className="px-4 py-2.5 font-semibold">Staff Code</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Parts Held</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Sold</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Damaged / Lost</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Damage Charges</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200">
@@ -507,7 +507,7 @@ export default function AdminDashboardPage() {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-zinc-900">
-              StockLedger Box Audit Trail ({totalLedger})
+              Recent Stock Activity ({totalLedger})
             </h2>
             <div className="flex items-center gap-1.5">
               <button
@@ -538,10 +538,10 @@ export default function AdminDashboardPage() {
               <thead className="sticky top-0 border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>
                   <th className="px-3 py-2 font-semibold">Box</th>
-                  <th className="px-3 py-2 font-semibold">Event</th>
-                  <th className="px-3 py-2 text-right font-semibold">Delta</th>
-                  <th className="px-3 py-2 text-right font-semibold">Avail</th>
-                  <th className="px-3 py-2 font-semibold">Actor</th>
+                  <th className="px-3 py-2 font-semibold">Action</th>
+                  <th className="px-3 py-2 text-right font-semibold">Change</th>
+                  <th className="px-3 py-2 text-right font-semibold">In Stock</th>
+                  <th className="px-3 py-2 font-semibold">Updated By</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200">
@@ -582,14 +582,14 @@ export default function AdminDashboardPage() {
 
         <div className="space-y-2">
           <h2 className="text-sm font-semibold text-zinc-900">
-            Medusa Two-Way Sync Health (Outbox &amp; Webhooks)
+            Online Store Sync Status
           </h2>
           <div className="max-h-96 overflow-auto rounded-lg border border-zinc-200 bg-white">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>
-                  <th className="px-3 py-2 font-semibold">Dir / Event</th>
-                  <th className="px-3 py-2 font-semibold">Entity</th>
+                  <th className="px-3 py-2 font-semibold">Type / Action</th>
+                  <th className="px-3 py-2 font-semibold">Item</th>
                   <th className="px-3 py-2 font-semibold">Status</th>
                   <th className="px-3 py-2 text-right font-semibold">Action</th>
                 </tr>
@@ -598,7 +598,7 @@ export default function AdminDashboardPage() {
                 {(data?.syncLogs ?? []).length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-3 py-6 text-center text-zinc-500">
-                      No Medusa sync events recorded yet.
+                      No store sync events recorded yet.
                     </td>
                   </tr>
                 ) : (

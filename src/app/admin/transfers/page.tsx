@@ -136,10 +136,10 @@ export default function TransfersPage() {
     <div className="space-y-6">
       <div className="no-print">
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          Module 4: Inter-Warehouse Transfers (IN_TRANSIT Gate)
+          Warehouse Transfers
         </h1>
         <p className="text-xs text-zinc-500">
-          Full-box or partial-split transfers lock units as <span className="font-mono">IN_TRANSIT</span> (excluded from Medusa sellable stock) until destination scan confirms receipt.
+          Move a full box or part of a box between warehouses. Stock stays paused until the receiving warehouse confirms it.
         </p>
       </div>
 
@@ -147,14 +147,14 @@ export default function TransfersPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-sm font-semibold">
-              Initiate Outbound Transfer
+              Send Stock to Another Warehouse
             </CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleInitiate} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-600">From WH</label>
+                  <label className="text-xs font-medium text-zinc-600">From Warehouse</label>
                   <select
                     value={fromWhId}
                     onChange={(e) => setFromWhId(e.target.value)}
@@ -168,7 +168,7 @@ export default function TransfersPage() {
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-600">To WH</label>
+                  <label className="text-xs font-medium text-zinc-600">To Warehouse</label>
                   <select
                     value={toWhId}
                     onChange={(e) => setToWhId(e.target.value)}
@@ -206,7 +206,7 @@ export default function TransfersPage() {
 
               <div className="space-y-1">
                 <label className="text-xs font-medium text-zinc-600">
-                  Transfer Qty (Full or Partial Split)
+                  Quantity to Send
                 </label>
                 <input
                   required
@@ -228,8 +228,8 @@ export default function TransfersPage() {
               >
                 <ArrowLeftRight className="h-4 w-4" />
                 {busyId === "initiate"
-                  ? "Dispatching..."
-                  : "Dispatch IN_TRANSIT Transfer"}
+                  ? "Sending..."
+                  : "Send Transfer"}
               </button>
             </form>
           </CardContent>
@@ -238,12 +238,12 @@ export default function TransfersPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-sm font-semibold">
-              Destination Scan-to-Receive
+              Confirm Incoming Transfer
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="text-xs text-zinc-600">
-              Scan the arriving transit box sticker (<span className="font-mono">BX-...</span>) at the destination warehouse to confirm physical receipt into <span className="font-mono">AVAILABLE</span>.
+              Scan the arriving box label at the receiving warehouse to add the items into available stock.
             </p>
             <BarcodeScanner
               autoFocus={false}
@@ -263,15 +263,15 @@ export default function TransfersPage() {
 
       <div className="no-print space-y-2">
         <h2 className="text-sm font-semibold text-zinc-900">
-          Warehouse Transfer Ledger ({transfers.length})
+          Transfer History ({transfers.length})
         </h2>
         <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-600">
               <tr>
-                <th className="px-4 py-2.5 font-semibold">Transfer No</th>
+                <th className="px-4 py-2.5 font-semibold">Transfer ID</th>
                 <th className="px-4 py-2.5 font-semibold">Route</th>
-                <th className="px-4 py-2.5 font-semibold">Box / SKU</th>
+                <th className="px-4 py-2.5 font-semibold">Box / Product</th>
                 <th className="px-4 py-2.5 text-right font-semibold">Qty</th>
                 <th className="px-4 py-2.5 font-semibold">Status</th>
                 <th className="px-4 py-2.5 text-right font-semibold">Action</th>
@@ -291,7 +291,7 @@ export default function TransfersPage() {
                       {tr.transferNo}
                       {tr.isPartial ? (
                         <span className="ml-1.5 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-600">
-                          SPLIT
+                          Partial
                         </span>
                       ) : null}
                     </td>

@@ -17,9 +17,9 @@ import { cn } from "@/lib/utils";
 import type { SessionPayload } from "@/lib/session";
 
 const TABS = [
-  { href: "/mechanic/tickets", label: "Tickets", icon: Wrench },
+  { href: "/mechanic/tickets", label: "Jobs", icon: Wrench },
   { href: "/mechanic/requests", label: "Requests", icon: ClipboardList },
-  { href: "/mechanic/custody", label: "My Custody", icon: Briefcase },
+  { href: "/mechanic/custody", label: "My Parts", icon: Briefcase },
 ];
 
 export function MechanicShell({
@@ -120,7 +120,7 @@ export function MechanicShell({
               {user.name}
             </p>
             <p className="font-mono text-[11px] tabular-nums text-zinc-500">
-              {user.empCode || "MECHANIC"} • Read-Only Bag
+              {user.empCode || "MECHANIC"} • My Assigned Parts
             </p>
           </div>
         </div>

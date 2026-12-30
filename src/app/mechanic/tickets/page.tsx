@@ -102,7 +102,7 @@ export default function MechanicTicketsPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to submit request");
-      toast.success("Part request submitted (0% stock change until Admin issues)");
+      toast.success("Part request sent! Wait for warehouse approval.");
       setDrawerOpen(false);
       await loadTickets();
     } catch (err) {
@@ -124,9 +124,9 @@ export default function MechanicTicketsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold text-zinc-950">My Service Tickets</h1>
+        <h1 className="text-lg font-semibold text-zinc-950">My Jobs</h1>
         <p className="text-xs text-zinc-500">
-          Request parts against your assigned visits. Stock updates only when Admin scans &amp; issues at warehouse desk.
+          Request parts for your assigned jobs. Stock updates once the warehouse issues them.
         </p>
       </div>
 
@@ -203,7 +203,7 @@ export default function MechanicTicketsPage() {
 
             <form onSubmit={handleSubmitPartRequest} className="space-y-3">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-zinc-600">Spare Part / Ink SKU</label>
+                <label className="text-xs font-medium text-zinc-600">Select Part / Product</label>
                 <select
                   required
                   value={productId}

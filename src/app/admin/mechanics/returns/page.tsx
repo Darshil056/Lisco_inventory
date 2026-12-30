@@ -147,10 +147,10 @@ function MechanicReturnsContent() {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          Module 6B: Mechanic Evening Reconciliation &amp; Penalty Recovery
+          Part Returns &amp; Daily Settlement
         </h1>
         <p className="text-xs text-zinc-500">
-          Reconcile every issued unit into Returned Unused (scan back to Box → AVAILABLE), Sold (verified SalesInvoice required), or Lost/Damaged (logs penalty ₹). Ticket closes only when Pending = 0.
+          Close out parts issued to mechanics: return unused items to a box, mark sold with an invoice, or record lost/damaged items.
         </p>
       </div>
 
@@ -168,10 +168,10 @@ function MechanicReturnsContent() {
           >
             <TabsList>
               <TabsTrigger value="OPEN" className="min-h-10">
-                Open Custody
+                Pending Return
               </TabsTrigger>
               <TabsTrigger value="RECONCILED" className="min-h-10">
-                Reconciled History
+                Completed
               </TabsTrigger>
               <TabsTrigger value="ALL" className="min-h-10">
                 All Items
@@ -186,7 +186,7 @@ function MechanicReturnsContent() {
           <div className="flex items-center gap-2">
             <ScanBarcode className="h-4 w-4 text-emerald-700" />
             <span>
-              Scan Hub Box Filter:{" "}
+              Filtered by Box:{" "}
               <strong className="font-mono">{barcodeFilter}</strong> (
               {visibleItems.length} matching custody item(s))
             </span>
@@ -272,7 +272,7 @@ function MechanicReturnsContent() {
                       <strong>{pending}</strong>
                     </div>
                     <div className="rounded border border-rose-200 bg-rose-50 p-2">
-                      <span className="text-rose-800 block">Penalty</span>
+                      <span className="text-rose-800 block">Damage Charge</span>
                       <strong>{formatInr(item.penaltyAmount)}</strong>
                     </div>
                   </div>

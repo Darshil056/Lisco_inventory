@@ -398,10 +398,10 @@ export default function AdminSettingsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          Module 1: Multi-Warehouse Master, RBAC &amp; Medusa Sync
+          Settings &amp; Store Connection
         </h1>
         <p className="text-xs text-zinc-500">
-          Manage warehouses mapped to Medusa stock locations, staff/mechanic RBAC, encrypted secrets, and outbox retries.
+          Manage warehouses, staff accounts &amp; roles, online store connection, and sync status.
         </p>
       </div>
 
@@ -409,7 +409,7 @@ export default function AdminSettingsPage() {
         <TabsList className="flex flex-wrap h-auto gap-1">
           <TabsTrigger value="warehouses" className="min-h-10">Warehouses</TabsTrigger>
           <TabsTrigger value="users" className="min-h-10">Staff &amp; Mechanics</TabsTrigger>
-          <TabsTrigger value="medusa" className="min-h-10">Medusa &amp; GST Config</TabsTrigger>
+          <TabsTrigger value="medusa" className="min-h-10">Store &amp; GST Details</TabsTrigger>
           <TabsTrigger value="sync" className="min-h-10">Sync Console</TabsTrigger>
         </TabsList>
 
@@ -446,7 +446,7 @@ export default function AdminSettingsPage() {
                   <input
                     value={whLocId}
                     onChange={(e) => setWhLocId(e.target.value)}
-                    placeholder="medusaStockLocationId"
+                    placeholder="Online Store Location ID"
                     className="min-h-11 w-full rounded-md border border-zinc-300 px-3 font-mono text-xs"
                   />
                 </div>
@@ -562,10 +562,10 @@ export default function AdminSettingsPage() {
                   onChange={(e) => setURole(e.target.value)}
                   className="min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm"
                 >
-                  <option value="INVENTORY_OPERATOR">INVENTORY_OPERATOR</option>
-                  <option value="WAREHOUSE_MANAGER">WAREHOUSE_MANAGER</option>
-                  <option value="SUPER_ADMIN">SUPER_ADMIN</option>
-                  <option value="MECHANIC">MECHANIC (Zero-Trust Mobile PWA)</option>
+                  <option value="INVENTORY_OPERATOR">Warehouse Operator</option>
+                  <option value="WAREHOUSE_MANAGER">Warehouse Manager</option>
+                  <option value="SUPER_ADMIN">Super Admin</option>
+                  <option value="MECHANIC">Mechanic (Mobile App)</option>
                 </select>
                 <div className="grid grid-cols-2 gap-2">
                   <input
@@ -680,7 +680,7 @@ export default function AdminSettingsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-sm font-semibold">
                 <ShieldCheck className="h-4 w-4 text-blue-700" />
-                Medusa v2 API &amp; Encrypted Credentials (AES-256-GCM)
+                Online Store Connection &amp; Company GST Details
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -753,7 +753,7 @@ export default function AdminSettingsPage() {
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-600">Legal Entity Name</label>
+                  <label className="text-xs font-medium text-zinc-600">Company Name</label>
                   <input
                     required
                     value={companyName}
@@ -776,7 +776,7 @@ export default function AdminSettingsPage() {
                   className="inline-flex min-h-11 items-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
                 >
                   <Save className="h-4 w-4" />
-                  {busyId === "save-config" ? "Saving..." : "Save Encrypted Config"}
+                  {busyId === "save-config" ? "Saving..." : "Save Settings"}
                 </button>
               </form>
             </CardContent>
@@ -786,7 +786,7 @@ export default function AdminSettingsPage() {
         <TabsContent value="sync" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-zinc-600">
-              Medusa Outbox &amp; Webhook Anti-Loop Log ({syncLogs.length} entries)
+              Store Sync History ({syncLogs.length} entries)
             </p>
             <div className="flex flex-wrap gap-2">
               <button

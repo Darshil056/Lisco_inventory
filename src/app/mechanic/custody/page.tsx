@@ -121,10 +121,10 @@ export default function MechanicCustodyPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-lg font-semibold text-zinc-950">
-          My Custody Bag (Read-Only)
+          My Assigned Parts
         </h1>
         <p className="text-xs text-zinc-500">
-          Parts issued to your van custody. Submit a Billing Confirmation Request for installed items—Office Admin generates the GST invoice.
+          Parts issued to you. Request a customer invoice after installing an item.
         </p>
       </div>
 
@@ -164,19 +164,19 @@ export default function MechanicCustodyPage() {
 
                 <div className="grid grid-cols-4 gap-2 font-mono text-xs tabular-nums">
                   <div className="rounded bg-zinc-50 p-2 border border-zinc-200">
-                    <span className="block text-[10px] text-zinc-500">ISSUED</span>
+                    <span className="block text-[10px] text-zinc-500">Issued</span>
                     <strong>{item.qtyIssued}</strong>
                   </div>
                   <div className="rounded bg-amber-50 p-2 border border-amber-200">
-                    <span className="block text-[10px] text-amber-800">IN BAG</span>
+                    <span className="block text-[10px] text-amber-800">With Me</span>
                     <strong>{pendingReconciliation}</strong>
                   </div>
                   <div className="rounded bg-indigo-50 p-2 border border-indigo-200">
-                    <span className="block text-[10px] text-indigo-800">SOLD</span>
+                    <span className="block text-[10px] text-indigo-800">Sold</span>
                     <strong>{item.qtySold}</strong>
                   </div>
                   <div className="rounded bg-emerald-50 p-2 border border-emerald-200">
-                    <span className="block text-[10px] text-emerald-800">RET</span>
+                    <span className="block text-[10px] text-emerald-800">Returned</span>
                     <strong>{item.qtyReturned}</strong>
                   </div>
                 </div>
@@ -209,7 +209,7 @@ export default function MechanicCustodyPage() {
                     className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-medium text-white hover:bg-blue-800"
                   >
                     <Receipt className="h-4 w-4" />
-                    Request Office Billing ({requestable} avail)
+                    Request Customer Invoice ({requestable} left)
                   </button>
                 )}
               </div>
@@ -222,7 +222,7 @@ export default function MechanicCustodyPage() {
         <DrawerContent>
           <div className="mx-auto w-full max-w-md p-4 pb-6 space-y-4">
             <DrawerHeader className="p-0 text-left">
-              <DrawerTitle>Submit Billing Confirmation</DrawerTitle>
+              <DrawerTitle>Request Customer Invoice</DrawerTitle>
               <DrawerDescription>
                 {selectedItem?.product.sku} ({selectedItem?.ticket.customerName}). Office Admin verifies and issues the official GST invoice.
               </DrawerDescription>

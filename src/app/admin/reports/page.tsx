@@ -328,10 +328,10 @@ export default function AdminReportsPage() {
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-            Operations Reports, GST Register &amp; CSV Export
+            Reports &amp; Exports
           </h1>
           <p className="text-xs text-zinc-500">
-            Multi-warehouse stock valuation, carton ledger, mechanic dues, GST tax register &amp; movement audit.
+            View stock totals, box details, mechanic parts, GST tax records, and stock activity history.
           </p>
         </div>
 
@@ -394,9 +394,9 @@ export default function AdminReportsPage() {
             aria-label="Invoice Source Filter"
             className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 text-xs font-medium"
           >
-            <option value="ALL">All GST Sources</option>
-            <option value="ORDER">ORDER Invoices</option>
-            <option value="MECHANIC">MECHANIC Invoices</option>
+            <option value="ALL">All Sources</option>
+            <option value="ORDER">Customer Orders</option>
+            <option value="MECHANIC">Mechanic Jobs</option>
           </select>
 
           <div className="relative">
@@ -404,7 +404,7 @@ export default function AdminReportsPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search SKU, BX-..., Invoice..."
+              placeholder="Search product, box ID, or invoice..."
               aria-label="Report Search"
               className="min-h-10 w-full rounded-md border border-zinc-300 bg-white pl-8 pr-3 font-mono text-xs"
             />
@@ -443,16 +443,16 @@ export default function AdminReportsPage() {
             Stock Summary ({stockSummary.length})
           </TabsTrigger>
           <TabsTrigger value="boxes" className="min-h-10">
-            Box Inventory ({boxInventory.length})
+            Boxes ({boxInventory.length})
           </TabsTrigger>
           <TabsTrigger value="mechanics" className="min-h-10">
-            Mechanic Custody ({mechanicCustody.length})
+            Mechanic Parts ({mechanicCustody.length})
           </TabsTrigger>
           <TabsTrigger value="gst" className="min-h-10">
             GST Tax Register ({gstRegister.length})
           </TabsTrigger>
           <TabsTrigger value="audit" className="min-h-10">
-            Stock Audit ({movementAudit.length})
+            Stock History ({movementAudit.length})
           </TabsTrigger>
         </TabsList>
 
@@ -461,16 +461,16 @@ export default function AdminReportsPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>
-                  <th className="px-3 py-2.5 font-semibold">WH</th>
-                  <th className="px-3 py-2.5 font-semibold">SKU / Title</th>
+                  <th className="px-3 py-2.5 font-semibold">Warehouse</th>
+                  <th className="px-3 py-2.5 font-semibold">Product</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Boxes</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Avail</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Mech</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">In Stock</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Mechanic</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Order</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Transit</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">In Transit</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Sold</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Damaged</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Avail Value</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Stock Value</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200">
@@ -513,15 +513,15 @@ export default function AdminReportsPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>
-                  <th className="px-3 py-2.5 font-semibold">Box</th>
-                  <th className="px-3 py-2.5 font-semibold">Lot</th>
-                  <th className="px-3 py-2.5 font-semibold">WH</th>
-                  <th className="px-3 py-2.5 font-semibold">SKU</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Init</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Avail</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Locked</th>
+                  <th className="px-3 py-2.5 font-semibold">Box ID</th>
+                  <th className="px-3 py-2.5 font-semibold">Batch</th>
+                  <th className="px-3 py-2.5 font-semibold">Warehouse</th>
+                  <th className="px-3 py-2.5 font-semibold">Product</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Starting</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">In Stock</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Reserved</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Sold</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Dmg</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Damaged</th>
                   <th className="px-3 py-2.5 font-semibold">Status</th>
                 </tr>
               </thead>
@@ -669,11 +669,11 @@ export default function AdminReportsPage() {
               <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600">
                 <tr>
                   <th className="px-3 py-2.5 font-semibold">Time</th>
-                  <th className="px-3 py-2.5 font-semibold">Movement</th>
-                  <th className="px-3 py-2.5 font-semibold">Box / SKU</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Delta</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Avail</th>
-                  <th className="px-3 py-2.5 font-semibold">Actor</th>
+                  <th className="px-3 py-2.5 font-semibold">Action</th>
+                  <th className="px-3 py-2.5 font-semibold">Box / Product</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Change</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">In Stock</th>
+                  <th className="px-3 py-2.5 font-semibold">Updated By</th>
                   <th className="px-3 py-2.5 font-semibold">Note</th>
                 </tr>
               </thead>

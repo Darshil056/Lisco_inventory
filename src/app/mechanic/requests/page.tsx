@@ -105,7 +105,7 @@ export default function MechanicRequestsPage() {
 
       <section className="space-y-2.5">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          Billing Confirmations ({billingRequests.length})
+          Invoice Requests ({billingRequests.length})
         </h2>
         {billingRequests.length === 0 ? (
           <div className="rounded-lg border border-zinc-200 bg-white p-5 text-center text-xs text-zinc-500">

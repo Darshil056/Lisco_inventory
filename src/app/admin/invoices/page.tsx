@@ -369,29 +369,26 @@ export default function InvoicesGatekeeperPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          Single SalesInvoice Gatekeeper &amp; Private GST PDFs
+          Billing &amp; GST Invoices
         </h1>
         <p className="text-xs text-zinc-500">
-          Sole atomic path transitioning <span className="font-mono">RESERVED_ORDER</span> or{" "}
-          <span className="font-mono">RESERVED_MECHANIC</span> units to{" "}
-          <span className="font-mono">SOLD</span>. PDFs are stored privately in{" "}
-          <span className="font-mono">storage/invoices/</span> and streamed only after JWT + RBAC checks.
+          Review and finalize GST invoices for customer orders and mechanic jobs. Invoices are securely stored as downloadable PDFs.
         </p>
       </div>
 
       <Tabs defaultValue="billing" className="space-y-4">
         <TabsList className="flex-wrap h-auto gap-1">
           <TabsTrigger value="billing" className="min-h-10">
-            Mechanic Billing Queue ({billingReqs.length})
+            Mechanic Billing Requests ({billingReqs.length})
           </TabsTrigger>
           <TabsTrigger value="direct" className="min-h-10">
-            Direct Custody Billing ({custodyByTicket.length})
+            Bill Issued Parts Directly ({custodyByTicket.length})
           </TabsTrigger>
           <TabsTrigger value="orders" className="min-h-10">
-            Customer Order Queue ({readyOrders.length})
+            Orders Ready to Invoice ({readyOrders.length})
           </TabsTrigger>
           <TabsTrigger value="ledger" className="min-h-10">
-            Finalized GST Invoices ({invoices.length})
+            Completed Invoices ({invoices.length})
           </TabsTrigger>
         </TabsList>
 
@@ -748,7 +745,7 @@ export default function InvoicesGatekeeperPage() {
               <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-600">
                 <tr>
                   <th className="px-4 py-2.5 font-semibold">Invoice No</th>
-                  <th className="px-4 py-2.5 font-semibold">Source</th>
+                  <th className="px-4 py-2.5 font-semibold">Order / Job</th>
                   <th className="px-4 py-2.5 font-semibold">Customer</th>
                   <th className="px-4 py-2.5 text-right font-semibold">Taxable</th>
                   <th className="px-4 py-2.5 text-right font-semibold">GST</th>

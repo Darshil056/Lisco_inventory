@@ -18,7 +18,7 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     });
     const mechPage = await mechCtx.newPage();
     await mechPage.goto("/login");
-    await mechPage.getByRole("button", { name: /Mechanic PWA/i }).click();
+    await mechPage.getByRole("button", { name: /Field Mechanic/i }).click();
     await mechPage.getByRole("button", { name: "Sign in" }).click();
     await mechPage.waitForURL("**/mechanic/tickets");
 
@@ -56,7 +56,7 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     const opCtx = await browser.newContext();
     const opPage = await opCtx.newPage();
     await opPage.goto("/login");
-    await opPage.getByRole("button", { name: /WH Operator/i }).click();
+    await opPage.getByRole("button", { name: /Warehouse Operator/i }).click();
     await opPage.getByRole("button", { name: "Sign in" }).click();
     await opPage.waitForURL("**/admin/dashboard");
 
@@ -171,7 +171,7 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     // Verify Scan Hub -> /admin/orders?barcode=... handoff
     await page.getByRole("link", { name: /2\. Dispatch Customer Order/i }).click();
     await page.waitForURL(`**/admin/orders?barcode=${encodeURIComponent(barcode)}`);
-    await expect(page.getByText(/Scan Hub Box Filter:/i)).toBeVisible();
+    await expect(page.getByText(/Filtered by Box:/i)).toBeVisible();
     await page.getByRole("button", { name: /Clear Box Filter/i }).click();
 
     // Return to Scan Hub for Inter-Warehouse Transfer (Full box -> IN_TRANSIT -> Receive)
@@ -371,7 +371,7 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     });
 
     await mechPage.goto("/login");
-    await mechPage.getByRole("button", { name: /Mechanic PWA/i }).click();
+    await mechPage.getByRole("button", { name: /Field Mechanic/i }).click();
     await mechPage.getByRole("button", { name: "Sign in" }).click();
     await mechPage.waitForURL("**/mechanic/tickets");
 
@@ -391,7 +391,7 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
 
     // 2. Admin cuts requestedQty 5 -> approvedQty 4 & issues from box on Mobile 390x844
     await adminPage.reload();
-    await adminPage.getByLabel("Approve Qty").first().fill("4");
+    await adminPage.getByLabel("Quantity to Issue").first().fill("4");
     await adminPage.getByRole("button", { name: "Issue" }).first().click();
     await expect(
       adminPage.getByText(/Issued 4 unit\(s\) to .* Van Custody/i)
@@ -419,7 +419,7 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     ).toBeVisible();
 
     // 5. Admin performs Phone-Call Direct Custody Billing for 1 more unit via Direct Custody Billing tab
-    await adminPage.getByRole("tab", { name: /Direct Custody Billing/i }).click();
+    await adminPage.getByRole("tab", { name: /Bill Issued Parts Directly/i }).click();
     const directCard = adminPage
       .locator("div.rounded-xl, div[data-slot='card']", { hasText: ticketCustomer })
       .first();
@@ -466,7 +466,7 @@ test.describe("Lisco CRM — Full E2E Security, Flow A & Flow B (Desktop 1440x90
     await adminPage.waitForURL(
       `**/admin/mechanics/returns?barcode=${encodeURIComponent(boxBarcode)}`
     );
-    await expect(adminPage.getByText(/Scan Hub Box Filter:/i)).toBeVisible();
+    await expect(adminPage.getByText(/Filtered by Box:/i)).toBeVisible();
 
     expect(mechFailedCalls).toHaveLength(0);
     expect(mechErrors).toHaveLength(0);

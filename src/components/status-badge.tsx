@@ -30,6 +30,21 @@ const STATUS_STYLES: Record<string, string> = {
   SKIPPED: "bg-zinc-100 text-zinc-600 border-zinc-300",
 };
 
+const FRIENDLY_LABELS: Record<string, string> = {
+  AVAILABLE: "In Stock",
+  ACTIVE: "In Stock",
+  RESERVED_MECHANIC: "With Mechanic",
+  RESERVED_ORDER: "Reserved",
+  PENDING_RECONCILIATION: "Pending Return",
+  RECONCILED: "Completed",
+  IN_TRANSIT: "In Transit",
+  IN_PROGRESS: "In Progress",
+  SUPER_ADMIN: "Super Admin",
+  WAREHOUSE_MANAGER: "Warehouse Manager",
+  INVENTORY_OPERATOR: "Warehouse Operator",
+  MECHANIC: "Mechanic",
+};
+
 export function StatusBadge({
   status,
   label,
@@ -51,7 +66,7 @@ export function StatusBadge({
         className
       )}
     >
-      {label ?? normalized.replace(/_/g, " ")}
+      {label ?? FRIENDLY_LABELS[normalized] ?? normalized.replace(/_/g, " ")}
     </span>
   );
 }
