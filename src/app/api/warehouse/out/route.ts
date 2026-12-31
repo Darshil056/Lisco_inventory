@@ -15,32 +15,111 @@ import {
 } from "@/services/medusa.service";
 import { verifyExternalInvoice } from "@/services/dashboard-api.service";
 import { invalidateInventoryCaches } from "@/lib/cache";
+import { buildPaginationMeta, parsePagination } from "@/lib/pagination";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const user = await requireRole(ADMIN_ROLES);
     const scopedWhId = getScopedWarehouseId(user);
+    const search = (request.nextUrl.searchParams.get("search") || "").trim();
+    const invoiceRef = (request.nextUrl.searchParams.get("invoiceRef") || "").trim();
+    const { page, pageSize, skip, take } = parsePagination(request.nextUrl, {
+      pageSize: 12,
+      maxPageSize: 50,
+    });
 
-    const boxes = await prisma.boxBatch.findMany({
-      where: {
-        status: "ACTIVE",
-        availableQty: { gt: 0 },
-        ...(scopedWhId ? { warehouseId: scopedWhId } : {}),
-      },
-      include: {
-        warehouse: { select: { id: true, code: true, name: true } },
-        product: {
-          select: {
-            id: true,
-            sku: true,
-            title: true,
-            description: true,
-            imageDataUrl: true,
+    let allowedSkus: string[] | null = null;
+    if (invoiceRef) {
+      const refTarget = invoiceRef.toUpperCase();
+      const mechDraft = await prisma.mechanicDraftOrder.findFirst({
+        where: {
+          status: "INVOICED",
+          externalInvoiceNo: { equals: refTarget, mode: "insensitive" },
+        },
+        include: {
+          items: { include: { product: { select: { sku: true } } } },
+        },
+      });
+      if (mechDraft) {
+        allowedSkus = Array.from(
+          new Set(mechDraft.items.map((i) => i.product.sku.trim().toUpperCase()))
+        );
+      } else {
+        const verification = await verifyExternalInvoice(invoiceRef, "SALES");
+        if (verification.verified && verification.invoice) {
+          allowedSkus = Array.from(
+            new Set(
+              verification.invoice.items.map((i) => i.sku.trim().toUpperCase())
+            )
+          );
+        } else {
+          allowedSkus = [];
+        }
+      }
+    }
+
+    const where = {
+      status: "ACTIVE" as const,
+      availableQty: { gt: 0 },
+      ...(scopedWhId ? { warehouseId: scopedWhId } : {}),
+      AND: [
+        ...(search
+          ? [
+              {
+                OR: [
+                  { barcode: { contains: search, mode: "insensitive" as const } },
+                  {
+                    product: {
+                      sku: { contains: search, mode: "insensitive" as const },
+                    },
+                  },
+                  {
+                    product: {
+                      title: { contains: search, mode: "insensitive" as const },
+                    },
+                  },
+                ],
+              },
+            ]
+          : []),
+        ...(allowedSkus !== null
+          ? [
+              {
+                OR:
+                  allowedSkus.length === 0
+                    ? [{ id: "__none__" }]
+                    : allowedSkus.map((sku) => ({
+                        product: {
+                          sku: { equals: sku, mode: "insensitive" as const },
+                        },
+                      })),
+              },
+            ]
+          : []),
+      ],
+    };
+
+    const [total, boxes] = await Promise.all([
+      prisma.boxBatch.count({ where }),
+      prisma.boxBatch.findMany({
+        where,
+        include: {
+          warehouse: { select: { id: true, code: true, name: true } },
+          product: {
+            select: {
+              id: true,
+              sku: true,
+              title: true,
+              description: true,
+              imageDataUrl: true,
+            },
           },
         },
-      },
-      orderBy: { barcode: "asc" },
-    });
+        orderBy: { barcode: "asc" },
+        skip,
+        take,
+      }),
+    ]);
 
     const slimBoxes = boxes.map((b) => ({
       ...b,
@@ -55,7 +134,10 @@ export async function GET() {
       },
     }));
 
-    return NextResponse.json({ boxes: slimBoxes });
+    return NextResponse.json({
+      boxes: slimBoxes,
+      pagination: buildPaginationMeta(total, page, pageSize),
+    });
   } catch (err) {
     return handleApiError(err);
   }

@@ -6,6 +6,7 @@ import {
   ExternalInvoiceType,
   listExternalInvoices,
 } from "@/services/dashboard-api.service";
+import { paginateArray, parsePagination } from "@/lib/pagination";
 
 export async function GET(request: NextRequest) {
   try {
@@ -18,6 +19,10 @@ export async function GET(request: NextRequest) {
     const rawType = (request.nextUrl.searchParams.get("type") || "PURCHASE").toUpperCase();
     const type: ExternalInvoiceType = rawType === "SALES" ? "SALES" : "PURCHASE";
     const search = request.nextUrl.searchParams.get("search") || "";
+    const { page, pageSize } = parsePagination(request.nextUrl, {
+      pageSize: 10,
+      maxPageSize: 50,
+    });
     const result = await listExternalInvoices(type, search);
 
     const whFiltered = scopedWhCode
@@ -39,11 +44,14 @@ export async function GET(request: NextRequest) {
           .map((b) => b.lotNo?.trim().toUpperCase())
           .filter((v): v is string => Boolean(v))
       );
+      const pending = whFiltered.filter(
+        (inv) => !receivedRefs.has(inv.refNo.trim().toUpperCase())
+      );
+      const paged = paginateArray(pending, page, pageSize);
       return NextResponse.json({
         ...result,
-        invoices: whFiltered.filter(
-          (inv) => !receivedRefs.has(inv.refNo.trim().toUpperCase())
-        ),
+        invoices: paged.items,
+        pagination: paged.pagination,
       });
     }
 
@@ -108,18 +116,38 @@ export async function GET(request: NextRequest) {
       );
 
       const seen = new Set(apiInvoices.map((i) => i.refNo.trim().toUpperCase()));
-      const merged = [
+      const mergedAll = [
         ...mechInvoices.filter((m) => !seen.has(m.refNo.trim().toUpperCase())),
         ...apiInvoices,
       ];
+      const q = search.trim().toLowerCase();
+      const merged = q
+        ? mergedAll.filter(
+            (inv) =>
+              inv.refNo.toLowerCase().includes(q) ||
+              inv.partyName.toLowerCase().includes(q) ||
+              (inv.items ?? []).some(
+                (it) =>
+                  it.sku.toLowerCase().includes(q) ||
+                  it.title.toLowerCase().includes(q)
+              )
+          )
+        : mergedAll;
+      const paged = paginateArray(merged, page, pageSize);
 
       return NextResponse.json({
         ...result,
-        invoices: merged,
+        invoices: paged.items,
+        pagination: paged.pagination,
       });
     }
 
-    return NextResponse.json({ ...result, invoices: whFiltered });
+    const paged = paginateArray(whFiltered, page, pageSize);
+    return NextResponse.json({
+      ...result,
+      invoices: paged.items,
+      pagination: paged.pagination,
+    });
   } catch (err) {
     return handleApiError(err);
   }

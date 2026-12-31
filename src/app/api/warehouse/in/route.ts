@@ -13,7 +13,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "@/lib/errors";
-import { bulkIntakeBoxes } from "@/services/inventory.service";
+import { bulkIntakeBoxesWithQuantities } from "@/services/inventory.service";
 import { generateBoxStickerGraphics } from "@/services/pdf.service";
 import { verifyExternalInvoice } from "@/services/dashboard-api.service";
 import {
@@ -22,25 +22,39 @@ import {
   syncBoxLabelsToMedusa,
 } from "@/services/medusa.service";
 
+type ProductTypeValue = "PRINTER" | "INK" | "SPARE_PART";
+
 async function findOrSyncProductFromMedusa(
   sku: string,
   fallbackTitle: string,
-  fallbackPrice: number
+  fallbackPrice: number,
+  details?: {
+    title?: string;
+    description?: string;
+    hsn?: string;
+    gstRate?: number;
+    uom?: string;
+    productType?: ProductTypeValue;
+    unitPrice?: number;
+  }
 ) {
   const existing = await prisma.product.findUnique({ where: { sku } });
   if (existing) return existing;
 
   const config = await getMedusaConfig(prisma);
-  let title = fallbackTitle || sku;
-  let description: string | null = null;
-  let hsn = "84439959";
-  let uom = "NOS";
-  let gstRate = 18;
-  let productType: "PRINTER" | "INK" | "SPARE_PART" = sku.startsWith("INK")
-    ? "INK"
-    : sku.startsWith("PRT-LP")
-    ? "PRINTER"
-    : "SPARE_PART";
+  let title = details?.title || fallbackTitle || sku;
+  let description: string | null = details?.description ?? null;
+  let hsn = details?.hsn ?? "84439959";
+  let uom = details?.uom ?? "NOS";
+  let gstRate = details?.gstRate ?? 18;
+  let productType: ProductTypeValue =
+    details?.productType ??
+    (sku.startsWith("INK")
+      ? "INK"
+      : sku.startsWith("PRT-LP")
+      ? "PRINTER"
+      : "SPARE_PART");
+  const price = details?.unitPrice ?? fallbackPrice ?? 0;
   let medusaProductId: string | null = null;
   let medusaVariantId: string | null = null;
   let medusaInventoryItemId: string | null = null;
@@ -90,7 +104,7 @@ async function findOrSyncProductFromMedusa(
           );
           const meta = match.metadata ?? {};
           title = match.title || title;
-          description = match.description ?? null;
+          description = match.description ?? description;
           if (typeof meta.hsn === "string") hsn = meta.hsn;
           if (typeof meta.uom === "string") uom = meta.uom;
           if (meta.gst_rate !== undefined) gstRate = Number(meta.gst_rate) || 18;
@@ -135,7 +149,7 @@ async function findOrSyncProductFromMedusa(
                 manage_inventory: true,
                 prices: [
                   {
-                    amount: Math.round((fallbackPrice || 0) * 100),
+                    amount: Math.round((price || 0) * 100),
                     currency_code: "inr",
                   },
                 ],
@@ -193,7 +207,7 @@ async function findOrSyncProductFromMedusa(
       hsn,
       uom,
       gstRate,
-      unitPrice: fallbackPrice || 0,
+      unitPrice: price || 0,
       medusaProductId,
       medusaVariantId,
       medusaInventoryItemId,
@@ -208,14 +222,27 @@ const specRowSchema = z.object({
 
 const productInItemSchema = z.object({
   sku: z.string().trim().min(1),
-  totalQty: z.coerce.number().int().min(1).max(10000),
-  boxCount: z.coerce.number().int().min(1).max(500),
-  qtyPerBox: z.coerce.number().int().min(1).max(10000),
+  totalQty: z.coerce.number().int().min(1).max(10000).optional(),
+  boxCount: z.coerce.number().int().min(1).max(500).optional(),
+  qtyPerBox: z.coerce.number().int().min(1).max(10000).optional(),
+  boxes: z
+    .array(
+      z.object({
+        qty: z.coerce.number().int().min(1).max(10000),
+      })
+    )
+    .min(1)
+    .max(200)
+    .optional(),
   customTitle: z.string().trim().min(1).max(200).optional(),
   productType: z.enum(["PRINTER", "INK", "SPARE_PART"]).optional(),
   description: z.string().max(2000).optional(),
   specifications: z.array(specRowSchema).optional(),
   imageDataUrl: z.string().max(2_000_000).optional().nullable(),
+  hsn: z.string().trim().min(1).max(20).optional(),
+  gstRate: z.coerce.number().min(0).max(100).optional(),
+  uom: z.string().trim().min(1).max(20).optional(),
+  unitPrice: z.coerce.number().min(0).max(100000000).optional(),
 });
 
 const productInSchema = z.object({
@@ -275,7 +302,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate all box splits AND enforce strict invoice qty cap before creating any boxes
+    // Validate all box quantities AND enforce strict invoice qty cap before creating any boxes
     const invoiceQtyBySku = new Map<string, number>();
     for (const invLine of verification.invoice.items) {
       const key = invLine.sku.trim().toUpperCase();
@@ -290,15 +317,45 @@ export async function POST(request: NextRequest) {
           `Product ${sku} is not in Purchase Invoice "${invoiceRef}". Stock was NOT added and Medusa was NOT updated.`
         );
       }
-      if (line.totalQty > maxAllowed) {
+
+      let quantities: number[];
+      if (line.boxes && line.boxes.length > 0) {
+        quantities = line.boxes.map((b) => b.qty);
+      } else {
+        if (!line.totalQty || !line.boxCount || !line.qtyPerBox) {
+          throw new ValidationError(
+            `Enter box quantities for ${sku}.`
+          );
+        }
+        const split = buildBoxSplit(
+          line.totalQty,
+          line.boxCount,
+          line.qtyPerBox
+        );
+        quantities = [
+          ...Array.from({ length: split.fullBoxes }, () => line.qtyPerBox!),
+          ...(split.remainder > 0 ? [split.remainder] : []),
+        ];
+      }
+
+      const totalQty = quantities.reduce((sum, qty) => sum + qty, 0);
+      if (line.totalQty !== undefined && line.totalQty !== totalQty) {
         throw new ValidationError(
-          `Quantity exceeds Purchase Invoice "${invoiceRef}" for ${sku}: entered ${line.totalQty}, invoice allows ${maxAllowed}. Stock was NOT added and Medusa was NOT updated.`
+          `Total quantity mismatch for ${sku}: entered ${line.totalQty}, boxes add up to ${totalQty}.`
         );
       }
+      if (totalQty > maxAllowed) {
+        throw new ValidationError(
+          `Quantity exceeds Purchase Invoice "${invoiceRef}" for ${sku}: entered ${totalQty}, invoice allows ${maxAllowed}. Stock was NOT added and Medusa was NOT updated.`
+        );
+      }
+
       return {
         ...line,
         sku,
-        ...buildBoxSplit(line.totalQty, line.boxCount, line.qtyPerBox),
+        totalQty,
+        quantities,
+        expectedQtyPerBox: Math.max(...quantities),
       };
     });
 
@@ -331,7 +388,16 @@ export async function POST(request: NextRequest) {
       let product = await findOrSyncProductFromMedusa(
         line.sku,
         invoiceLine?.title || line.sku,
-        invoiceLine?.unitPrice ?? 0
+        invoiceLine?.unitPrice ?? line.unitPrice ?? 0,
+        {
+          title: line.customTitle,
+          description: line.description,
+          hsn: line.hsn,
+          gstRate: line.gstRate,
+          uom: line.uom,
+          productType: line.productType,
+          unitPrice: line.unitPrice,
+        }
       );
 
       if (
@@ -339,7 +405,11 @@ export async function POST(request: NextRequest) {
         line.productType ||
         line.description !== undefined ||
         line.specifications !== undefined ||
-        line.imageDataUrl !== undefined
+        line.imageDataUrl !== undefined ||
+        line.hsn !== undefined ||
+        line.gstRate !== undefined ||
+        line.uom !== undefined ||
+        line.unitPrice !== undefined
       ) {
         product = await prisma.product.update({
           where: { id: product.id },
@@ -355,92 +425,54 @@ export async function POST(request: NextRequest) {
             ...(line.imageDataUrl !== undefined
               ? { imageDataUrl: line.imageDataUrl }
               : {}),
+            ...(line.hsn ? { hsn: line.hsn } : {}),
+            ...(line.gstRate !== undefined ? { gstRate: line.gstRate } : {}),
+            ...(line.uom ? { uom: line.uom } : {}),
+            ...(line.unitPrice !== undefined
+              ? { unitPrice: line.unitPrice }
+              : {}),
           },
         });
       }
 
-      if (line.fullBoxes > 0) {
-        const fullCreated = await bulkIntakeBoxes({
-          warehouseId: warehouse.id,
-          productId: product.id,
-          boxCount: line.fullBoxes,
-          qtyPerBox: line.qtyPerBox,
-          lotNo: lotValue,
-          actorId: actor.userId,
+      const lineBoxes = await bulkIntakeBoxesWithQuantities({
+        warehouseId: warehouse.id,
+        productId: product.id,
+        quantities: line.quantities,
+        lotNo: lotValue,
+        actorId: actor.userId,
+      });
+
+      for (const box of lineBoxes) {
+        const graphic = await generateBoxStickerGraphics(box.barcode);
+        const isPartial = box.initialQty < line.expectedQtyPerBox;
+        createdBoxes.push(box);
+        labelSyncEntries.push({
+          barcode: box.barcode,
+          qrPayload: box.barcode,
+          sku: product.sku,
+          medusaProductId: product.medusaProductId,
+          warehouseCode: warehouse.code,
+          initialQty: box.initialQty,
+          availableQty: box.availableQty,
+          isPartial,
+          lotNo: box.lotNo,
+          status: box.status,
+          invoiceRef,
         });
-
-        for (const box of fullCreated) {
-          const graphic = await generateBoxStickerGraphics(box.barcode);
-          createdBoxes.push(box);
-          labelSyncEntries.push({
-            barcode: box.barcode,
-            qrPayload: box.barcode,
-            sku: product.sku,
-            medusaProductId: product.medusaProductId,
-            warehouseCode: warehouse.code,
-            initialQty: box.initialQty,
-            availableQty: box.availableQty,
-            isPartial: false,
-            lotNo: box.lotNo,
-            status: box.status,
-            invoiceRef,
-          });
-          stickers.push({
-            boxId: box.id,
-            barcode: box.barcode,
-            sku: product.sku,
-            title: product.title,
-            warehouseCode: warehouse.code,
-            initialQty: box.initialQty,
-            lotNo: box.lotNo,
-            isPartial: false,
-            expectedQtyPerBox: line.qtyPerBox,
-            code128DataUrl: graphic.code128DataUrl,
-            qrSvg: graphic.qrSvg,
-          });
-        }
-      }
-
-      if (line.remainder > 0) {
-        const partialCreated = await bulkIntakeBoxes({
-          warehouseId: warehouse.id,
-          productId: product.id,
-          boxCount: 1,
-          qtyPerBox: line.remainder,
-          lotNo: lotValue,
-          actorId: actor.userId,
+        stickers.push({
+          boxId: box.id,
+          barcode: box.barcode,
+          sku: product.sku,
+          title: product.title,
+          warehouseCode: warehouse.code,
+          initialQty: box.initialQty,
+          lotNo: box.lotNo,
+          isPartial,
+          expectedQtyPerBox: line.expectedQtyPerBox,
+          code128DataUrl: graphic.code128DataUrl,
+          qrSvg: graphic.qrSvg,
         });
-
-        for (const box of partialCreated) {
-          const graphic = await generateBoxStickerGraphics(box.barcode);
-          createdBoxes.push(box);
-          labelSyncEntries.push({
-            barcode: box.barcode,
-            qrPayload: box.barcode,
-            sku: product.sku,
-            medusaProductId: product.medusaProductId,
-            warehouseCode: warehouse.code,
-            initialQty: box.initialQty,
-            availableQty: box.availableQty,
-            isPartial: true,
-            lotNo: box.lotNo,
-            status: box.status,
-            invoiceRef,
-          });
-          stickers.push({
-            boxId: box.id,
-            barcode: box.barcode,
-            sku: product.sku,
-            title: product.title,
-            warehouseCode: warehouse.code,
-            initialQty: box.initialQty,
-            lotNo: box.lotNo,
-            isPartial: true,
-            expectedQtyPerBox: line.qtyPerBox,
-            code128DataUrl: graphic.code128DataUrl,
-            qrSvg: graphic.qrSvg,
-          });
-        }
       }
     }
 

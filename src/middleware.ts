@@ -235,12 +235,7 @@ export async function middleware(request: NextRequest) {
         true
       );
     }
-    if (
-      pathname === "/mechanic" ||
-      pathname.startsWith("/mechanic/tickets") ||
-      pathname.startsWith("/mechanic/requests") ||
-      pathname.startsWith("/mechanic/custody")
-    ) {
+    if (pathname === "/mechanic") {
       return applySecurityHeaders(
         NextResponse.redirect(new URL("/mechanic/acknowledge", request.url)),
         true

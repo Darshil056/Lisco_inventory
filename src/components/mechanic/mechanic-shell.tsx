@@ -14,8 +14,8 @@ import type { SessionPayload } from "@/lib/session";
 import { NotificationBell } from "@/components/notification-bell";
 
 const TABS = [
-  { href: "/mechanic/acknowledge", label: "Acknowledge", icon: ClipboardCheck },
-  { href: "/mechanic/products", label: "My Products", icon: Package },
+  { href: "/mechanic/acknowledge", label: "Received Parts", icon: ClipboardCheck },
+  { href: "/mechanic/products", label: "Parts with Me", icon: Package },
 ];
 
 export function MechanicShell({
@@ -67,17 +67,17 @@ export function MechanicShell({
           <div className="h-full w-1/2 animate-pulse bg-blue-700" />
         </div>
       )}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-zinc-200 bg-white px-3">
+      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-zinc-200 bg-white px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-blue-700 text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-700 text-white">
             <Package className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold leading-tight text-zinc-950">
+            <p className="truncate text-base font-semibold leading-tight text-zinc-950">
               {user.name}
             </p>
-            <p className="truncate font-mono text-[11px] tabular-nums text-zinc-500">
-              {user.empCode || "MECHANIC"} • My Assigned Parts
+            <p className="truncate font-mono text-xs tabular-nums text-zinc-500">
+              {user.empCode || "MECHANIC"}
             </p>
           </div>
         </div>
@@ -97,7 +97,7 @@ export function MechanicShell({
         </div>
       </header>
 
-      <main className="flex-1 p-4 space-y-4">{children}</main>
+      <main className="flex-1 space-y-4 p-4">{children}</main>
 
       <nav
         aria-label="Mechanic bottom navigation"
@@ -118,7 +118,7 @@ export function MechanicShell({
                 }
               }}
               className={cn(
-                "flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40",
+                "flex min-h-16 flex-col items-center justify-center gap-0.5 px-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40",
                 active
                   ? "text-blue-700 bg-blue-50/70"
                   : loadingThis

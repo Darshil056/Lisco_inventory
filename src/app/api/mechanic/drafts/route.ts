@@ -15,15 +15,41 @@ import {
   processMedusaOutbox,
 } from "@/services/medusa.service";
 import { invalidateInventoryCaches } from "@/lib/cache";
+import {
+  buildPaginationMeta,
+  paginateArray,
+  parsePagination,
+} from "@/lib/pagination";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const mechanic = await requireRole(["MECHANIC"]);
+    const search = (request.nextUrl.searchParams.get("search") || "").trim();
+    const { page, pageSize, skip, take } = parsePagination(request.nextUrl, {
+      pageSize: 10,
+      maxPageSize: 50,
+    });
+    const pPage = Math.max(
+      1,
+      Number(request.nextUrl.searchParams.get("ppage") || 1) || 1
+    );
+    const pPageSize = Math.min(
+      50,
+      Math.max(
+        1,
+        Number(request.nextUrl.searchParams.get("ppageSize") || 12) || 12
+      )
+    );
 
-    const [pendingAck, reservedDrafts] = await Promise.all([
+    const [ackTotal, pendingAck, reservedDrafts] = await Promise.all([
+      prisma.mechanicDraftOrder.count({
+        where: { mechanicId: mechanic.userId, status: "PENDING_ACK" },
+      }),
       prisma.mechanicDraftOrder.findMany({
         where: { mechanicId: mechanic.userId, status: "PENDING_ACK" },
         orderBy: { createdAt: "desc" },
+        skip,
+        take,
         include: {
           warehouse: { select: { id: true, code: true, name: true } },
           items: {
@@ -92,6 +118,18 @@ export async function GET() {
       }
     }
 
+    let allProducts = Array.from(productMap.values());
+    if (search) {
+      const q = search.toLowerCase();
+      allProducts = allProducts.filter(
+        (p) =>
+          p.sku.toLowerCase().includes(q) ||
+          p.title.toLowerCase().includes(q) ||
+          (p.description?.toLowerCase().includes(q) ?? false)
+      );
+    }
+    const pagedProducts = paginateArray(allProducts, pPage, pPageSize);
+
     const slimPendingAck = pendingAck.map((d) => ({
       ...d,
       items: d.items.map((item) => ({
@@ -105,7 +143,7 @@ export async function GET() {
       })),
     }));
 
-    const slimMyProducts = Array.from(productMap.values()).map((p) => ({
+    const slimMyProducts = pagedProducts.items.map((p) => ({
       ...p,
       imageDataUrl: p.imageDataUrl
         ? `/api/products/${encodeURIComponent(p.sku)}/image`
@@ -115,6 +153,8 @@ export async function GET() {
     return NextResponse.json({
       pendingAck: slimPendingAck,
       myProducts: slimMyProducts,
+      pagination: buildPaginationMeta(ackTotal, page, pageSize),
+      productsPagination: pagedProducts.pagination,
     });
   } catch (err) {
     return handleApiError(err);

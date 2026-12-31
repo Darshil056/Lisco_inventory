@@ -152,6 +152,100 @@ export async function bulkIntakeBoxes(params: {
   return createdBoxes;
 }
 
+/**
+ * Creates one box per entry in `quantities` (flexible per-box quantities).
+ * Used by Stock In where each sheet row is one physical box.
+ */
+export async function bulkIntakeBoxesWithQuantities(params: {
+  warehouseId: string;
+  productId: string;
+  quantities: number[];
+  lotNo?: string;
+  actorId: string;
+}) {
+  if (params.quantities.length < 1 || params.quantities.length > 200) {
+    throw new ValidationError("Number of boxes must be between 1 and 200");
+  }
+  if (
+    params.quantities.some(
+      (qty) => !Number.isInteger(qty) || qty < 1 || qty > 10000
+    )
+  ) {
+    throw new ValidationError("Each box quantity must be between 1 and 10000");
+  }
+
+  const createdBoxes = await prisma.$transaction(async (tx) => {
+    const [warehouse, product] = await Promise.all([
+      tx.warehouse.findUnique({ where: { id: params.warehouseId } }),
+      tx.product.findUnique({ where: { id: params.productId } }),
+    ]);
+    if (!warehouse || !warehouse.isActive) {
+      throw new NotFoundError("Active warehouse not found");
+    }
+    if (!product) {
+      throw new NotFoundError("Product SKU not found");
+    }
+
+    const barcodes = await nextBoxBarcodeSequence(tx, params.quantities.length);
+    const boxes: BoxBatch[] = [];
+
+    for (let i = 0; i < params.quantities.length; i++) {
+      const qty = params.quantities[i];
+      const barcode = barcodes[i];
+      const box = await tx.boxBatch.create({
+        data: {
+          barcode,
+          warehouseId: warehouse.id,
+          productId: product.id,
+          initialQty: qty,
+          availableQty: qty,
+          reservedMechanicQty: 0,
+          reservedOrderQty: 0,
+          inTransitQty: 0,
+          soldQty: 0,
+          damagedQty: 0,
+          status: "ACTIVE",
+          lotNo: params.lotNo?.trim() || null,
+          createdById: params.actorId,
+        },
+      });
+      assertBoxAccountingInvariant(box);
+
+      await tx.stockLedger.create({
+        data: {
+          boxBatchId: box.id,
+          warehouseId: warehouse.id,
+          productId: product.id,
+          movementType: "RECEIPT",
+          qtyDelta: qty,
+          availableAfter: box.availableQty,
+          referenceType: "INTAKE",
+          referenceId: box.id,
+          actorId: params.actorId,
+          note: `Box intake ${qty} units (box ${i + 1} of ${params.quantities.length})${
+            params.lotNo ? ` (Lot ${params.lotNo})` : ""
+          }`,
+        },
+      });
+
+      boxes.push(box);
+    }
+
+    await enqueueMedusaStockSync(tx, {
+      productId: product.id,
+      warehouseId: warehouse.id,
+      eventType: "INVENTORY_INTAKE",
+      reason: `Intake ${params.quantities.length} box(es)`,
+    });
+
+    return boxes;
+  });
+
+  await invalidateInventoryCaches();
+  void processMedusaOutbox();
+  return createdBoxes;
+}
+
 export async function scanBoxByBarcode(rawCode: string) {
   const barcode = extractBoxBarcode(rawCode);
   if (!barcode) {

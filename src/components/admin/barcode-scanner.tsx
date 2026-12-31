@@ -75,6 +75,7 @@ export function BarcodeScanner({
   loading = false,
   continuous = false,
   buttonLabel = "Add",
+  showManualInput = true,
 }: {
   onScan: (barcode: string) => void;
   placeholder?: string;
@@ -82,6 +83,7 @@ export function BarcodeScanner({
   loading?: boolean;
   continuous?: boolean;
   buttonLabel?: string;
+  showManualInput?: boolean;
 }) {
   const [code, setCode] = useState("");
   const [qrOpen, setQrOpen] = useState(false);
@@ -270,6 +272,7 @@ export function BarcodeScanner({
   return (
     <div className="space-y-2.5">
       {/* Option 1: Search / Box ID Bar + Add */}
+      {showManualInput && (
       <form onSubmit={handleFormSubmit} className="flex gap-2">
         <div className="relative min-w-0 flex-1">
           <Barcode className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
@@ -296,6 +299,7 @@ export function BarcodeScanner({
           <span>{loading ? "..." : buttonLabel}</span>
         </button>
       </form>
+      )}
 
       {/* Option 2: Standard Full-Width Live Scan QR Button */}
       <button
@@ -305,7 +309,7 @@ export function BarcodeScanner({
         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 text-sm font-semibold text-blue-800 transition hover:bg-blue-100 disabled:opacity-50"
       >
         <QrCode className="h-4 w-4 shrink-0" />
-        <span>Scan QR</span>
+        <span>Scan Barcode / QR</span>
       </button>
 
       {flashCode && (

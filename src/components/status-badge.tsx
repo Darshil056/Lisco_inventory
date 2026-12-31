@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { statusLabel } from "@/lib/labels";
 
 const STATUS_STYLES: Record<string, string> = {
   AVAILABLE: "bg-emerald-50 text-emerald-800 border-emerald-200",
@@ -28,21 +29,9 @@ const STATUS_STYLES: Record<string, string> = {
   EMPTY: "bg-zinc-100 text-zinc-600 border-zinc-300",
   CANCELLED: "bg-zinc-100 text-zinc-600 border-zinc-300",
   SKIPPED: "bg-zinc-100 text-zinc-600 border-zinc-300",
-};
-
-const FRIENDLY_LABELS: Record<string, string> = {
-  AVAILABLE: "In Stock",
-  ACTIVE: "In Stock",
-  RESERVED_MECHANIC: "With Mechanic",
-  RESERVED_ORDER: "Reserved",
-  PENDING_RECONCILIATION: "Pending Return",
-  RECONCILED: "Completed",
-  IN_TRANSIT: "In Transit",
-  IN_PROGRESS: "In Progress",
-  SUPER_ADMIN: "Super Admin",
-  WAREHOUSE_MANAGER: "Warehouse Manager",
-  INVENTORY_OPERATOR: "Warehouse Operator",
-  MECHANIC: "Mechanic",
+  // Mechanic handover drafts
+  PENDING_ACK: "bg-amber-50 text-amber-800 border-amber-200",
+  DISPUTED: "bg-rose-50 text-rose-800 border-rose-200",
 };
 
 export function StatusBadge({
@@ -61,12 +50,12 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase whitespace-nowrap",
+        "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
         palette,
         className
       )}
     >
-      {label ?? FRIENDLY_LABELS[normalized] ?? normalized.replace(/_/g, " ")}
+      {label ?? statusLabel(normalized)}
     </span>
   );
 }

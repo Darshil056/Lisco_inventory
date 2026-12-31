@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import {
   ADMIN_ROLES,
@@ -6,56 +6,119 @@ import {
   requireRole,
 } from "@/lib/auth";
 import { handleApiError } from "@/lib/errors";
+import { buildPaginationMeta, parsePagination } from "@/lib/pagination";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const user = await requireRole(ADMIN_ROLES);
     const scopedWhId = getScopedWarehouseId(user);
+    const search = (request.nextUrl.searchParams.get("search") || "").trim();
+    const { page, pageSize, skip, take } = parsePagination(request.nextUrl, {
+      pageSize: 12,
+      maxPageSize: 50,
+    });
 
-    const [products, boxSums, activeBoxes, pendingDraftItems] = await Promise.all([
+    const where = {
+      ...(scopedWhId
+        ? { boxes: { some: { warehouseId: scopedWhId } } }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { sku: { contains: search, mode: "insensitive" as const } },
+              { title: { contains: search, mode: "insensitive" as const } },
+              { description: { contains: search, mode: "insensitive" as const } },
+              ...(scopedWhId
+                ? [
+                    {
+                      boxes: {
+                        some: {
+                          warehouseId: scopedWhId,
+                          barcode: {
+                            contains: search,
+                            mode: "insensitive" as const,
+                          },
+                        },
+                      },
+                    },
+                  ]
+                : [
+                    {
+                      boxes: {
+                        some: {
+                          barcode: {
+                            contains: search,
+                            mode: "insensitive" as const,
+                          },
+                        },
+                      },
+                    },
+                  ]),
+            ],
+          }
+        : {}),
+    };
+
+    const [total, products] = await Promise.all([
+      prisma.product.count({ where }),
       prisma.product.findMany({
-        where: scopedWhId
-          ? { boxes: { some: { warehouseId: scopedWhId } } }
-          : undefined,
+        where,
         orderBy: { sku: "asc" },
+        skip,
+        take,
       }),
-      prisma.boxBatch.groupBy({
-        by: ["productId"],
-        where: scopedWhId ? { warehouseId: scopedWhId } : undefined,
-        _sum: {
-          availableQty: true,
-          reservedMechanicQty: true,
-          reservedOrderQty: true,
-          soldQty: true,
-          damagedQty: true,
-        },
-      }),
-      prisma.boxBatch.findMany({
-        where: {
-          status: "ACTIVE",
-          ...(scopedWhId ? { warehouseId: scopedWhId } : {}),
-        },
-        orderBy: { barcode: "desc" },
-        select: {
-          id: true,
-          productId: true,
-          barcode: true,
-          availableQty: true,
-          reservedMechanicQty: true,
-          soldQty: true,
-          warehouse: { select: { code: true } },
-        },
-      }),
-      prisma.mechanicDraftItem.groupBy({
-        by: ["productId"],
-        where: {
-          draftOrder: {
-            status: "PENDING_ACK",
-            ...(scopedWhId ? { warehouseId: scopedWhId } : {}),
-          },
-        },
-        _sum: { qty: true },
-      }),
+    ]);
+
+    const productIds = products.map((p) => p.id);
+    const [boxSums, activeBoxes, pendingDraftItems] = await Promise.all([
+      productIds.length
+        ? prisma.boxBatch.groupBy({
+            by: ["productId"],
+            where: {
+              productId: { in: productIds },
+              ...(scopedWhId ? { warehouseId: scopedWhId } : {}),
+            },
+            _sum: {
+              availableQty: true,
+              reservedMechanicQty: true,
+              reservedOrderQty: true,
+              soldQty: true,
+              damagedQty: true,
+            },
+          })
+        : Promise.resolve([]),
+      productIds.length
+        ? prisma.boxBatch.findMany({
+            where: {
+              productId: { in: productIds },
+              status: "ACTIVE",
+              ...(scopedWhId ? { warehouseId: scopedWhId } : {}),
+            },
+            orderBy: { barcode: "desc" },
+            select: {
+              id: true,
+              productId: true,
+              barcode: true,
+              availableQty: true,
+              reservedMechanicQty: true,
+              soldQty: true,
+              warehouse: { select: { code: true } },
+            },
+          })
+        : Promise.resolve([]),
+      productIds.length
+        ? prisma.mechanicDraftItem.groupBy({
+            by: ["productId"],
+            where: {
+              productId: { in: productIds },
+              draftOrder: {
+                status: "PENDING_ACK",
+                ...(scopedWhId ? { warehouseId: scopedWhId } : {}),
+              },
+            },
+            _sum: { qty: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     const pendingAckByProduct = new Map<string, number>(
@@ -125,7 +188,10 @@ export async function GET() {
       boxes: boxesByProduct.get(p.id) ?? [],
     }));
 
-    return NextResponse.json({ catalog });
+    return NextResponse.json({
+      catalog,
+      pagination: buildPaginationMeta(total, page, pageSize),
+    });
   } catch (err) {
     return handleApiError(err);
   }

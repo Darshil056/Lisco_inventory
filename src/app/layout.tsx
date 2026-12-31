@@ -39,7 +39,7 @@ export default function RootLayout({
         className="min-h-screen bg-zinc-50 text-zinc-950 antialiased"
       >
         {children}
-        <Toaster richColors position="top-right" />
+        <Toaster richColors position="top-center" />
       </body>
     </html>
   );

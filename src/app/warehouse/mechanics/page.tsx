@@ -1,12 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ChevronDown, FileCheck2, Pencil, RefreshCw, Save, X } from "lucide-react";
+import {
+  ClipboardList,
+  FileCheck2,
+  Pencil,
+  RefreshCw,
+  Save,
+  Search,
+  X,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ExportMenu, downloadCsv } from "@/components/export-menu";
 import { StatusBadge } from "@/components/status-badge";
 import { QtyStepper } from "@/components/ui/qty-stepper";
+import { Pagination } from "@/components/ui/pagination";
+import { PageHeader } from "@/components/shared/page-header";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ListSkeleton } from "@/components/shared/list-skeleton";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
 import { cn } from "@/lib/utils";
 
 interface DraftItem {
@@ -36,86 +49,45 @@ interface DraftOrder {
   items: DraftItem[];
 }
 
-function isActiveStatus(status: string) {
-  return (
-    status === "PENDING_ACK" ||
-    status === "RESERVED" ||
-    status === "DISPUTED"
-  );
-}
-
-function statusLabel(status: string) {
-  if (status === "PENDING_ACK") return "Waiting Ack";
-  if (status === "RESERVED") return "Reserved";
-  if (status === "INVOICED") return "Invoiced";
-  if (status === "DISPUTED") return "Rejected";
-  if (status === "CANCELLED") return "Cancelled";
-  return status;
+interface DraftsResponse {
+  drafts: DraftOrder[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
 }
 
 export default function WarehouseMechanicsDraftsPage() {
-  const [drafts, setDrafts] = useState<DraftOrder[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<"active" | "history">("active");
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editQty, setEditQty] = useState<Record<string, number>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [expandedMechKey, setExpandedMechKey] = useState<string | null>(null);
-
-  const loadDrafts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/warehouse/mechanics", { cache: "no-store" });
-      const json = await res.json();
-      if (res.ok) setDrafts(json.drafts || []);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
 
   useEffect(() => {
-    void loadDrafts();
-  }, [loadDrafts]);
+    const t = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
 
-  const activeDrafts = useMemo(
-    () => drafts.filter((d) => isActiveStatus(d.status)),
-    [drafts]
-  );
+  const url = `/api/warehouse/mechanics?tab=${tab}&page=${page}&pageSize=${pageSize}&search=${encodeURIComponent(
+    debouncedSearch
+  )}`;
+  const { data, loading, error, refresh } = usePaginatedList<DraftsResponse>(url);
 
-  const mechanicsGrouped = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        key: string;
-        name: string;
-        empCode: string | null;
-        drafts: DraftOrder[];
-        activeCount: number;
-      }
-    >();
-    for (const d of drafts) {
-      const key = d.mechanic.id || d.mechanic.empCode || d.mechanic.name;
-      const existing = map.get(key);
-      if (existing) {
-        existing.drafts.push(d);
-        if (isActiveStatus(d.status)) existing.activeCount += 1;
-      } else {
-        map.set(key, {
-          key,
-          name: d.mechanic.name,
-          empCode: d.mechanic.empCode,
-          drafts: [d],
-          activeCount: isActiveStatus(d.status) ? 1 : 0,
-        });
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [drafts]);
+  const drafts = data?.drafts ?? [];
+  const pagination = data?.pagination ?? {
+    page,
+    pageSize,
+    total: 0,
+    totalPages: 1,
+  };
 
   function startEdit(draft: DraftOrder) {
     const map: Record<string, number> = {};
-    for (const item of draft.items) {
-      map[item.id] = item.qty;
-    }
+    for (const item of draft.items) map[item.id] = item.qty;
     setEditQty(map);
     setEditingId(draft.id);
   }
@@ -134,14 +106,12 @@ export default function WarehouseMechanicsDraftsPage() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Update failed");
-      toast.success(
-        `Draft ${draft.draftNo} updated in Medusa & unused stock returned!`
-      );
+      if (!res.ok) throw new Error(json.error || "Could not save changes");
+      toast.success(`Saved. Unused parts are back in stock.`);
       setEditingId(null);
-      await loadDrafts();
+      await refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error");
+      toast.error(err instanceof Error ? err.message : "Could not save changes");
     } finally {
       setBusyId(null);
     }
@@ -154,13 +124,11 @@ export default function WarehouseMechanicsDraftsPage() {
         method: "POST",
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Invoice request failed");
-      toast.success(
-        `Final invoice ${json.invoiceNo} generated for ${draft.draftNo}!`
-      );
-      await loadDrafts();
+      if (!res.ok) throw new Error(json.error || "Could not request bill");
+      toast.success(`Bill ${json.invoiceNo} is ready. Now send it out from Stock Out.`);
+      await refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error");
+      toast.error(err instanceof Error ? err.message : "Could not request bill");
     } finally {
       setBusyId(null);
     }
@@ -179,8 +147,7 @@ export default function WarehouseMechanicsDraftsPage() {
       "Box Barcode",
       "Qty",
       "Unit Price",
-      "Medusa Draft ID",
-      "Final Invoice No",
+      "Final Bill No",
       "Created At",
     ];
     const rows: Array<Array<string | number | null>> = [];
@@ -197,7 +164,6 @@ export default function WarehouseMechanicsDraftsPage() {
           "",
           0,
           0,
-          d.medusaDraftOrderId ?? "",
           d.externalInvoiceNo ?? "",
           d.createdAt,
         ]);
@@ -214,18 +180,20 @@ export default function WarehouseMechanicsDraftsPage() {
             item.boxBatch.barcode,
             item.qty,
             item.unitPrice,
-            d.medusaDraftOrderId ?? "",
             d.externalInvoiceNo ?? "",
             d.createdAt,
           ]);
         }
       }
     }
-    downloadCsv(`lisco-mechanic-drafts-${today}.csv`, headers, rows);
+    downloadCsv(`lisco-mechanic-handovers-${today}.csv`, headers, rows);
   }
 
   function renderDraftCard(draft: DraftOrder, compact = false) {
     const isEditing = editingId === draft.id;
+    const canEdit =
+      tab === "active" &&
+      (draft.status === "RESERVED" || draft.status === "PENDING_ACK");
     return (
       <Card
         key={draft.id}
@@ -237,31 +205,24 @@ export default function WarehouseMechanicsDraftsPage() {
         <CardHeader className="px-3.5 pb-0">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <CardTitle className="font-mono text-xs font-bold text-zinc-950">
+              <CardTitle className="font-mono text-sm font-bold text-zinc-950">
                 {draft.draftNo}
               </CardTitle>
-              {!compact && (
-                <p className="text-xs font-medium text-zinc-700">
-                  {draft.mechanic.name} ({draft.mechanic.empCode || "MECH"})
-                </p>
-              )}
-              {draft.medusaDraftOrderId && (
-                <p className="truncate font-mono text-[10px] text-zinc-400">
-                  Medusa: {draft.medusaDraftOrderId}
-                </p>
-              )}
+              <p className="text-sm font-medium text-zinc-700">
+                {draft.mechanic.name} ({draft.mechanic.empCode || "MECH"})
+              </p>
+              <p className="text-xs text-zinc-500">
+                {new Date(draft.createdAt).toLocaleString("en-IN")}
+              </p>
             </div>
-            <StatusBadge
-              status={draft.status}
-              label={statusLabel(draft.status)}
-            />
+            <StatusBadge status={draft.status} />
           </div>
         </CardHeader>
         <CardContent className="space-y-2 px-3.5">
           {draft.items.map((item) => (
             <div
               key={item.id}
-              className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-xs"
+              className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2 text-sm"
             >
               <div className="flex min-w-0 items-center gap-2">
                 {item.product.imageDataUrl && (
@@ -269,15 +230,15 @@ export default function WarehouseMechanicsDraftsPage() {
                   <img
                     src={item.product.imageDataUrl}
                     alt={item.product.title}
-                    className="h-8 w-8 shrink-0 rounded border border-zinc-200 bg-white object-contain"
+                    className="h-9 w-9 shrink-0 rounded border border-zinc-200 bg-white object-contain"
                   />
                 )}
                 <div className="min-w-0">
-                  <p className="font-mono font-bold text-zinc-900">
-                    {item.product.sku}
+                  <p className="truncate font-medium text-zinc-900">
+                    {item.product.title}
                   </p>
-                  <p className="truncate text-[11px] text-zinc-500">
-                    {item.boxBatch.barcode}
+                  <p className="truncate font-mono text-xs text-zinc-500">
+                    {item.product.sku} • {item.boxBatch.barcode}
                   </p>
                 </div>
               </div>
@@ -290,14 +251,11 @@ export default function WarehouseMechanicsDraftsPage() {
                   max={item.qty}
                   ariaLabel={`Quantity for ${item.product.sku}`}
                   onChange={(q) =>
-                    setEditQty((prev) => ({
-                      ...prev,
-                      [item.id]: q,
-                    }))
+                    setEditQty((prev) => ({ ...prev, [item.id]: q }))
                   }
                 />
               ) : (
-                <span className="font-mono text-sm font-bold tabular-nums text-zinc-900">
+                <span className="shrink-0 font-mono text-base font-bold tabular-nums text-zinc-900">
                   ×{item.qty}
                 </span>
               )}
@@ -305,24 +263,34 @@ export default function WarehouseMechanicsDraftsPage() {
           ))}
 
           {draft.ackNote && (
-            <p className="rounded border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-800">
-              Issue Note: {draft.ackNote}
+            <p className="rounded border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-800">
+              Problem reported: {draft.ackNote}
             </p>
           )}
 
           {draft.externalInvoiceNo && (
-            <p className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-emerald-800">
-              Final Invoice: {draft.externalInvoiceNo}
+            <p className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono text-xs font-semibold text-emerald-800">
+              Bill number: {draft.externalInvoiceNo}
             </p>
           )}
 
           {draft.status === "PENDING_ACK" && (
-            <p className="rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
-              Waiting for {draft.mechanic.name} to confirm on their phone. Once accepted, stock moves to <strong>Reserved</strong>.
+            <p className="rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+              Waiting for {draft.mechanic.name} to confirm on their phone.
+            </p>
+          )}
+          {draft.status === "RESERVED" && (
+            <p className="rounded border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs text-blue-800">
+              Parts are with the mechanic. Reduce quantity or request the bill.
+            </p>
+          )}
+          {draft.status === "INVOICED" && (
+            <p className="rounded border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs text-indigo-800">
+              Bill is ready. Send it out from Stock Out / Hand Over to mark it sold.
             </p>
           )}
 
-          {(draft.status === "RESERVED" || draft.status === "PENDING_ACK") && (
+          {canEdit && (
             <div className="no-print flex gap-2 pt-0.5">
               {isEditing ? (
                 <>
@@ -330,15 +298,16 @@ export default function WarehouseMechanicsDraftsPage() {
                     type="button"
                     disabled={busyId !== null}
                     onClick={() => void saveDraftEdit(draft)}
-                    className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-700 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-700 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                   >
-                    <Save className="h-3.5 w-3.5" />
-                    {busyId === `save-${draft.id}` ? "Saving..." : "Save Draft"}
+                    <Save className="h-4 w-4" />
+                    {busyId === `save-${draft.id}` ? "Saving..." : "Save changes"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingId(null)}
-                    className="inline-flex min-h-9 items-center justify-center rounded-lg border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-700"
+                    aria-label="Cancel edit"
+                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-700"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -348,22 +317,22 @@ export default function WarehouseMechanicsDraftsPage() {
                   <button
                     type="button"
                     onClick={() => startEdit(draft)}
-                    className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
+                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-50"
                   >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Edit
+                    <Pencil className="h-4 w-4" />
+                    Reduce qty
                   </button>
                   {draft.status === "RESERVED" && (
                     <button
                       type="button"
                       disabled={busyId !== null}
                       onClick={() => void requestFinalInvoice(draft)}
-                      className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                     >
                       <FileCheck2 className="h-4 w-4" />
                       {busyId === `inv-${draft.id}`
                         ? "Requesting..."
-                        : "Request Final Invoice"}
+                        : "Request bill"}
                     </button>
                   )}
                 </>
@@ -377,100 +346,122 @@ export default function WarehouseMechanicsDraftsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h1 className="text-lg font-bold text-zinc-950">Mechanic Drafts</h1>
-          <p className="text-[11px] text-zinc-500">
-            Active requests &amp; per-mechanic history.
-          </p>
-        </div>
-        <div className="no-print flex shrink-0 items-center gap-1.5">
-          <ExportMenu onExportCsv={handleExportCsv} />
-          <button
-            type="button"
-            onClick={() => void loadDrafts()}
-            className="inline-flex h-9 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </button>
-        </div>
+      <PageHeader
+        title="Parts with Mechanics"
+        subtitle="What mechanics have taken and what is ready to bill."
+        actions={
+          <>
+            <ExportMenu onExportCsv={handleExportCsv} />
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              aria-label="Refresh list"
+              className="inline-flex h-10 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 text-sm font-medium"
+            >
+              <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
+            </button>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-zinc-200 bg-white p-1">
+        <button
+          type="button"
+          onClick={() => {
+            setTab("active");
+            setPage(1);
+            setEditingId(null);
+          }}
+          className={cn(
+            "min-h-11 rounded-lg text-sm font-semibold transition",
+            tab === "active"
+              ? "bg-blue-700 text-white"
+              : "text-zinc-600 hover:bg-zinc-50"
+          )}
+        >
+          Active
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTab("history");
+            setPage(1);
+            setEditingId(null);
+          }}
+          className={cn(
+            "min-h-11 rounded-lg text-sm font-semibold transition",
+            tab === "history"
+              ? "bg-blue-700 text-white"
+              : "text-zinc-600 hover:bg-zinc-50"
+          )}
+        >
+          History
+        </button>
       </div>
 
-      {/* Section 1: Active Requests */}
-      <section className="space-y-2.5">
-        <p className="px-0.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-          Active Requests ({activeDrafts.length})
-        </p>
-        {activeDrafts.length === 0 ? (
-          <Card className="gap-0 py-0">
-            <CardContent className="py-6 text-center text-xs text-zinc-500">
-              No active requests waiting right now.
-            </CardContent>
-          </Card>
-        ) : (
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search handover no, mechanic name or code"
+          className="min-h-11 w-full rounded-lg border border-zinc-300 bg-white pl-9 pr-3 text-sm"
+        />
+      </div>
+
+      {loading && drafts.length === 0 ? (
+        <ListSkeleton rows={3} />
+      ) : error ? (
+        <EmptyState
+          icon={<X className="h-5 w-5" />}
+          title="Could not load handovers"
+          description={error}
+          action={
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-semibold text-white"
+            >
+              Try again
+            </button>
+          }
+        />
+      ) : drafts.length === 0 ? (
+        <EmptyState
+          icon={<ClipboardList className="h-5 w-5" />}
+          title={
+            debouncedSearch
+              ? "No handovers match your search"
+              : tab === "active"
+              ? "No active handovers"
+              : "No past handovers yet"
+          }
+          description={
+            debouncedSearch
+              ? "Try another handover number or mechanic name."
+              : tab === "active"
+              ? "Use Stock Out / Hand Over to give parts to a mechanic."
+              : "Completed and cancelled handovers will appear here."
+          }
+        />
+      ) : (
+        <>
           <div className="space-y-2.5">
-            {activeDrafts.map((draft) => renderDraftCard(draft, false))}
+            {drafts.map((draft) => renderDraftCard(draft))}
           </div>
-        )}
-      </section>
-
-      {/* Section 2: Mechanics List (accordion like Products) */}
-      <section className="space-y-2.5">
-        <p className="px-0.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-          Mechanics ({mechanicsGrouped.length})
-        </p>
-        {mechanicsGrouped.length === 0 ? (
-          <Card className="gap-0 py-0">
-            <CardContent className="py-6 text-center text-xs text-zinc-500">
-              No mechanic records yet. Use{" "}
-              <strong>Assign Part to Mechanic</strong> on Home.
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-2">
-            {mechanicsGrouped.map((mech) => {
-              const isOpen = expandedMechKey === mech.key;
-              return (
-                <Card
-                  key={mech.key}
-                  className="gap-0 overflow-hidden border-zinc-200 py-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setExpandedMechKey(isOpen ? null : mech.key)}
-                    aria-expanded={isOpen}
-                    className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition hover:bg-zinc-50/70"
-                  >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="truncate text-sm font-semibold text-zinc-950">
-                        {mech.name}
-                      </p>
-                      <p className="font-mono text-[11px] text-zinc-500">
-                        {mech.empCode || "MECH"} • {mech.drafts.length} draft
-                        {mech.drafts.length === 1 ? "" : "s"}
-                        {mech.activeCount > 0 ? ` • ${mech.activeCount} active` : ""}
-                      </p>
-                    </div>
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-200",
-                        isOpen && "rotate-180 text-blue-700"
-                      )}
-                    />
-                  </button>
-
-                  {isOpen && (
-                    <CardContent className="space-y-2 border-t border-zinc-100 bg-zinc-50/60 p-3">
-                      {mech.drafts.map((draft) => renderDraftCard(draft, true))}
-                    </CardContent>
-                  )}
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </section>
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            total={pagination.total}
+            totalPages={pagination.totalPages}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

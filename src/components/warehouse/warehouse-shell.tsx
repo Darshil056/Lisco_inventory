@@ -15,9 +15,9 @@ import type { SessionPayload } from "@/lib/session";
 import { NotificationBell } from "@/components/notification-bell";
 
 const TABS = [
-  { href: "/warehouse", label: "Home", icon: Home },
-  { href: "/warehouse/mechanics", label: "Mechanic Drafts", icon: ClipboardList },
-  { href: "/warehouse/details", label: "Products", icon: Package },
+  { href: "/warehouse", label: "Home", shortLabel: "Home", icon: Home },
+  { href: "/warehouse/mechanics", label: "Parts with Mechanics", shortLabel: "Mechanics", icon: ClipboardList },
+  { href: "/warehouse/details", label: "Products", shortLabel: "Products", icon: Package },
 ];
 
 export function WarehouseShell({
@@ -77,7 +77,7 @@ export function WarehouseShell({
               className="h-7 w-auto object-contain"
             />
           </Link>
-          <span className="truncate rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-blue-800">
+          <span className="truncate rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold uppercase text-blue-800">
             {whBadge}
           </span>
         </div>
@@ -89,15 +89,15 @@ export function WarehouseShell({
             disabled={loggingOut}
             onClick={() => void handleLogout()}
             aria-label="Sign out"
-            className="inline-flex h-9 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut className="h-4 w-4" />
             <span>{loggingOut ? "..." : "Logout"}</span>
           </button>
         </div>
       </header>
 
-      <main className="flex-1 p-4 space-y-4">{children}</main>
+      <main className="flex-1 space-y-4 p-4">{children}</main>
 
       <nav
         aria-label="Warehouse operator bottom navigation"
@@ -124,7 +124,7 @@ export function WarehouseShell({
                 }
               }}
               className={cn(
-                "flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition",
+                "flex min-h-16 flex-col items-center justify-center gap-0.5 px-1 text-xs font-semibold transition",
                 active
                   ? "bg-blue-50/80 text-blue-700"
                   : loadingThis
@@ -133,7 +133,7 @@ export function WarehouseShell({
               )}
             >
               <Icon className={cn("h-5 w-5", loadingThis && "animate-pulse")} />
-              <span>{tab.label}</span>
+              <span className="truncate">{tab.shortLabel ?? tab.label}</span>
             </Link>
           );
         })}

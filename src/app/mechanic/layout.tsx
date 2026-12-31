@@ -12,7 +12,7 @@ export default async function MechanicLayout({
     redirect("/login");
   }
   if (user.role !== "MECHANIC") {
-    redirect("/admin/dashboard");
+    redirect("/warehouse");
   }
 
   return <MechanicShell user={user}>{children}</MechanicShell>;

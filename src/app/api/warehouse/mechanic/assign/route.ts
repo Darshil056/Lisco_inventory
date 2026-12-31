@@ -9,41 +9,47 @@ import {
 } from "@/lib/auth";
 import { ConflictError, handleApiError, NotFoundError } from "@/lib/errors";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const user = await requireRole(ADMIN_ROLES);
     const scopedWhId = getScopedWarehouseId(user);
+    const mechanicsOnly =
+      request.nextUrl.searchParams.get("mechanicsOnly") === "1";
 
-    const [mechanics, boxes] = await Promise.all([
-      prisma.user.findMany({
-        where: {
-          role: "MECHANIC",
-          isActive: true,
-          ...(scopedWhId ? { defaultWarehouseId: scopedWhId } : {}),
-        },
-        select: { id: true, name: true, empCode: true, phone: true, email: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.boxBatch.findMany({
-        where: {
-          status: "ACTIVE",
-          availableQty: { gt: 0 },
-          ...(scopedWhId ? { warehouseId: scopedWhId } : {}),
-        },
-        include: {
-          warehouse: { select: { id: true, code: true } },
-          product: {
-            select: {
-              id: true,
-              sku: true,
-              title: true,
-              imageDataUrl: true,
-            },
+    const mechanics = await prisma.user.findMany({
+      where: {
+        role: "MECHANIC",
+        isActive: true,
+        ...(scopedWhId ? { defaultWarehouseId: scopedWhId } : {}),
+      },
+      select: { id: true, name: true, empCode: true, phone: true, email: true },
+      orderBy: { name: "asc" },
+    });
+
+    if (mechanicsOnly) {
+      return NextResponse.json({ mechanics, boxes: [] });
+    }
+
+    const boxes = await prisma.boxBatch.findMany({
+      where: {
+        status: "ACTIVE",
+        availableQty: { gt: 0 },
+        ...(scopedWhId ? { warehouseId: scopedWhId } : {}),
+      },
+      include: {
+        warehouse: { select: { id: true, code: true } },
+        product: {
+          select: {
+            id: true,
+            sku: true,
+            title: true,
+            imageDataUrl: true,
           },
         },
-        orderBy: { barcode: "asc" },
-      }),
-    ]);
+      },
+      orderBy: { barcode: "asc" },
+      take: 200,
+    });
 
     const slimBoxes = boxes.map((b) => ({
       ...b,
