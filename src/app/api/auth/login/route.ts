@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
         defaultWarehouseName: user.defaultWarehouse?.name ?? null,
       },
       redirectTo:
-        user.role === "MECHANIC" ? "/mechanic/tickets" : "/admin/dashboard",
+        user.role === "MECHANIC" ? "/mechanic/acknowledge" : "/warehouse",
     });
   } catch (err) {
     return handleApiError(err);

@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { AlertCircle, Boxes, Eye, EyeOff, Lock, LogIn, Wrench } from "lucide-react";
+import { AlertCircle, Boxes, Eye, EyeOff, LogIn, Wrench } from "lucide-react";
 
 const loginSchema = z.object({
   email: z.string().email("Valid work email is required"),
@@ -72,10 +72,10 @@ export default function LoginPage() {
           </div>
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-zinc-950">
-              Inventory &amp; Service Portal
+              Warehouse &amp; Mechanic Portal
             </h1>
             <p className="text-xs text-zinc-500">
-              Manage stock, orders, field jobs, and GST billing
+              Mobile PWA for stock IN/OUT and mechanic handoffs
             </p>
           </div>
         </div>
@@ -158,22 +158,6 @@ export default function LoginPage() {
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => fillCredentials("admin@lisco.in")}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-            >
-              <Lock className="h-3.5 w-3.5 text-blue-700" />
-              Super Admin
-            </button>
-            <button
-              type="button"
-              onClick={() => fillCredentials("sanju@lisco.in")}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-            >
-              <Wrench className="h-3.5 w-3.5 text-amber-700" />
-              Field Mechanic
-            </button>
-            <button
-              type="button"
               onClick={() => fillCredentials("operator@lisco.in")}
               className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
@@ -187,6 +171,14 @@ export default function LoginPage() {
             >
               <Boxes className="h-3.5 w-3.5 text-sky-700" />
               WH-SRT Operator
+            </button>
+            <button
+              type="button"
+              onClick={() => fillCredentials("sanju@lisco.in")}
+              className="col-span-2 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+            >
+              <Wrench className="h-3.5 w-3.5 text-amber-700" />
+              Field Mechanic (MECH-01)
             </button>
           </div>
         </div>

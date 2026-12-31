@@ -96,6 +96,10 @@ export interface GstInvoicePdfInput {
   igstAmount: number;
   roundOff: number;
   totalAmount: number;
+  paymentTerms?: string | null;
+  paidAmount?: number;
+  balanceDue?: number;
+  templateNotes?: string | null;
 }
 
 const styles = StyleSheet.create({
@@ -355,9 +359,57 @@ export async function generateGstInvoicePdfBuffer(
             { style: styles.grandRow },
             React.createElement(Text, null, "Grand Total"),
             React.createElement(Text, null, `INR ${data.totalAmount.toFixed(2)}`)
-          )
+          ),
+          data.paidAmount !== undefined
+            ? React.createElement(
+                View,
+                { style: styles.totalRow },
+                React.createElement(Text, null, "Amount Paid"),
+                React.createElement(Text, null, `INR ${data.paidAmount.toFixed(2)}`)
+              )
+            : null,
+          data.balanceDue !== undefined
+            ? React.createElement(
+                View,
+                { style: styles.totalRow },
+                React.createElement(Text, null, "Balance Due"),
+                React.createElement(
+                  Text,
+                  null,
+                  `INR ${data.balanceDue.toFixed(2)}`
+                )
+              )
+            : null
         )
       ),
+      data.paymentTerms || data.templateNotes
+        ? React.createElement(
+            View,
+            {
+              style: {
+                marginTop: 10,
+                padding: 8,
+                borderWidth: 1,
+                borderColor: "#e5e7eb",
+                backgroundColor: "#f9fafb",
+              },
+            },
+            data.paymentTerms
+              ? React.createElement(
+                  Text,
+                  { style: { fontSize: 9, fontWeight: "bold", color: "#111827" } },
+                  `Payment Terms: ${data.paymentTerms}`
+                )
+              : null,
+            data.templateNotes
+              ? React.createElement(
+                  Text,
+                  { style: { fontSize: 8, color: "#4b5563", marginTop: 3 } },
+                  data.templateNotes
+                )
+              : null
+          )
+        : null,
       React.createElement(
         View,
         { style: styles.footer },

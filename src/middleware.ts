@@ -90,11 +90,12 @@ export async function middleware(request: NextRequest) {
 
     // Zero-Trust Mechanic Guard: MECHANIC is strictly blocked from all admin/warehouse/invoice APIs
     if (session.role === "MECHANIC") {
-      // Mechanics may only access /api/mechanic/* (note singular /api/mechanic vs /api/mechanics) and /api/files/*
+      // Mechanics may only access /api/mechanic/* (note singular /api/mechanic vs /api/mechanics), /api/files/*, and cached product images
       const isAllowedMechanicApi =
         pathname.startsWith("/api/mechanic/") ||
         pathname === "/api/mechanic" ||
-        pathname.startsWith("/api/files/");
+        pathname.startsWith("/api/files/") ||
+        /^\/api\/products\/[^/]+\/image$/.test(pathname);
 
       const isAdminApi = ADMIN_API_PREFIXES.some((prefix) =>
         pathname.startsWith(prefix)
@@ -140,7 +141,7 @@ export async function middleware(request: NextRequest) {
   if (pathname === "/login") {
     if (session) {
       const target =
-        session.role === "MECHANIC" ? "/mechanic/tickets" : "/admin/dashboard";
+        session.role === "MECHANIC" ? "/mechanic/acknowledge" : "/warehouse";
       return applySecurityHeaders(
         NextResponse.redirect(new URL(target, request.url))
       );
@@ -156,13 +157,33 @@ export async function middleware(request: NextRequest) {
       );
     }
     const target =
-      session.role === "MECHANIC" ? "/mechanic/tickets" : "/admin/dashboard";
+      session.role === "MECHANIC" ? "/mechanic/acknowledge" : "/warehouse";
     return applySecurityHeaders(
       NextResponse.redirect(new URL(target, request.url))
     );
   }
 
-  // Admin portal protection
+  // Warehouse Operator PWA protection
+  if (pathname.startsWith("/warehouse")) {
+    if (!session) {
+      return applySecurityHeaders(
+        NextResponse.redirect(new URL("/login", request.url)),
+        true
+      );
+    }
+    if (!ADMIN_ROLES.includes(session.role)) {
+      return applySecurityHeaders(
+        new NextResponse(
+          "403 Forbidden: Mechanics do not have access to the Warehouse Operator portal.",
+          { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } }
+        ),
+        true
+      );
+    }
+    return applySecurityHeaders(NextResponse.next(), true);
+  }
+
+  // Admin portal protection (redirected to minimal /warehouse PWA)
   if (pathname.startsWith("/admin")) {
     if (!session) {
       return applySecurityHeaders(
@@ -194,7 +215,10 @@ export async function middleware(request: NextRequest) {
         true
       );
     }
-    return applySecurityHeaders(NextResponse.next(), true);
+    return applySecurityHeaders(
+      NextResponse.redirect(new URL("/warehouse", request.url)),
+      true
+    );
   }
 
   // Mechanic portal protection
@@ -207,7 +231,18 @@ export async function middleware(request: NextRequest) {
     }
     if (session.role !== "MECHANIC") {
       return applySecurityHeaders(
-        NextResponse.redirect(new URL("/admin/dashboard", request.url)),
+        NextResponse.redirect(new URL("/warehouse", request.url)),
+        true
+      );
+    }
+    if (
+      pathname === "/mechanic" ||
+      pathname.startsWith("/mechanic/tickets") ||
+      pathname.startsWith("/mechanic/requests") ||
+      pathname.startsWith("/mechanic/custody")
+    ) {
+      return applySecurityHeaders(
+        NextResponse.redirect(new URL("/mechanic/acknowledge", request.url)),
         true
       );
     }

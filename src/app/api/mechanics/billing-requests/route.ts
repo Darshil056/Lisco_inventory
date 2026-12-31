@@ -44,6 +44,8 @@ const decisionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("APPROVE_AND_INVOICE"),
     billingRequestIds: z.array(z.string().min(1)).min(1),
+    invoiceTemplateId: z.string().optional(),
+    paidAmount: z.coerce.number().min(0).optional(),
   }),
 ]);
 
@@ -77,6 +79,8 @@ export async function POST(request: NextRequest) {
 
     const invoice = await finalizeMechanicSalesInvoice({
       billingRequestIds: parsed.billingRequestIds,
+      invoiceTemplateId: parsed.invoiceTemplateId,
+      paidAmount: parsed.paidAmount,
       actorId: actor.userId,
     });
     return NextResponse.json({ invoice }, { status: 201 });

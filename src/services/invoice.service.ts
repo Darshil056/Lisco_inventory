@@ -76,6 +76,37 @@ function calculateGstLinePaise(params: {
   };
 }
 
+async function resolveTemplatePayment(
+  tx: Prisma.TransactionClient,
+  totalAmount: number,
+  invoiceTemplateId?: string,
+  paidAmountOverride?: number
+) {
+  let template = invoiceTemplateId
+    ? await tx.invoiceTemplate.findUnique({ where: { id: invoiceTemplateId } })
+    : null;
+  if (!template) {
+    template = await tx.invoiceTemplate.findFirst({
+      where: { isDefault: true },
+    });
+  }
+
+  const advPct = template ? Number(template.advancePercent) : 100;
+  const computedPaid =
+    paidAmountOverride !== undefined && Number.isFinite(paidAmountOverride)
+      ? Math.max(0, Math.min(totalAmount, Number(paidAmountOverride.toFixed(2))))
+      : Number(((totalAmount * advPct) / 100).toFixed(2));
+  const balanceDue = Number(Math.max(0, totalAmount - computedPaid).toFixed(2));
+
+  return {
+    invoiceTemplateId: template?.id ?? null,
+    paymentTerms: template?.paymentTerms ?? "100% Full Payment on Invoice",
+    paidAmount: computedPaid,
+    balanceDue,
+    templateNotes: template?.notes ?? null,
+  };
+}
+
 /**
  * Sole SalesInvoice Gatekeeper for Direct Customer Orders.
  * Transitions RESERVED_ORDER -> SOLD inside atomic transaction, requires Courier + Tracking No.
@@ -85,6 +116,8 @@ export async function finalizeOrderSalesInvoice(params: {
   courierName?: string;
   trackingNumber?: string;
   scannedBoxes?: Array<{ barcode: string; qty: number }>;
+  invoiceTemplateId?: string;
+  paidAmount?: number;
   actorId: string;
 }) {
   const touchedBarcodes = new Set<string>();
@@ -247,6 +280,12 @@ export async function finalizeOrderSalesInvoice(params: {
     const rawGrand = subtotal + cgstTotal + sgstTotal + igstTotal;
     const roundedGrand = Math.round(rawGrand);
     const roundOff = Number((roundedGrand - rawGrand).toFixed(2));
+    const payment = await resolveTemplatePayment(
+      tx,
+      roundedGrand,
+      params.invoiceTemplateId,
+      params.paidAmount
+    );
 
     const invoice = await tx.salesInvoice.create({
       data: {
@@ -255,6 +294,11 @@ export async function finalizeOrderSalesInvoice(params: {
         sourceType: "ORDER",
         salesOrderId: order.id,
         warehouseId: order.warehouseId,
+        invoiceTemplateId: payment.invoiceTemplateId,
+        paymentTerms: payment.paymentTerms,
+        paidAmount: payment.paidAmount,
+        balanceDue: payment.balanceDue,
+        templateNotes: payment.templateNotes,
         customerName: order.customerName,
         customerGstin: order.customerGstin,
         placeOfSupplyStateCode: order.placeOfSupplyStateCode,
@@ -325,6 +369,8 @@ export async function finalizeOrderSalesInvoice(params: {
  */
 export async function finalizeMechanicSalesInvoice(params: {
   billingRequestIds: string[];
+  invoiceTemplateId?: string;
+  paidAmount?: number;
   actorId: string;
 }) {
   if (params.billingRequestIds.length === 0) {
@@ -497,6 +543,12 @@ export async function finalizeMechanicSalesInvoice(params: {
     const rawGrand = subtotal + cgstTotal + sgstTotal + igstTotal;
     const roundedGrand = Math.round(rawGrand);
     const roundOff = Number((roundedGrand - rawGrand).toFixed(2));
+    const payment = await resolveTemplatePayment(
+      tx,
+      roundedGrand,
+      params.invoiceTemplateId,
+      params.paidAmount
+    );
 
     const invoice = await tx.salesInvoice.create({
       data: {
@@ -505,6 +557,11 @@ export async function finalizeMechanicSalesInvoice(params: {
         sourceType: "MECHANIC",
         ticketId: ticket.id,
         warehouseId: ticket.warehouseId,
+        invoiceTemplateId: payment.invoiceTemplateId,
+        paymentTerms: payment.paymentTerms,
+        paidAmount: payment.paidAmount,
+        balanceDue: payment.balanceDue,
+        templateNotes: payment.templateNotes,
         customerName: ticket.customerName,
         customerGstin: ticket.customerGstin,
         placeOfSupplyStateCode: placeOfSupply,
@@ -577,6 +634,8 @@ export async function finalizeMechanicSalesInvoice(params: {
  */
 export async function finalizeDirectCustodySalesInvoice(params: {
   items: Array<{ custodyItemId: string; qtyUsed: number }>;
+  invoiceTemplateId?: string;
+  paidAmount?: number;
   actorId: string;
 }) {
   if (params.items.length === 0) {
@@ -769,6 +828,12 @@ export async function finalizeDirectCustodySalesInvoice(params: {
     const rawGrand = subtotal + cgstTotal + sgstTotal + igstTotal;
     const roundedGrand = Math.round(rawGrand);
     const roundOff = Number((roundedGrand - rawGrand).toFixed(2));
+    const payment = await resolveTemplatePayment(
+      tx,
+      roundedGrand,
+      params.invoiceTemplateId,
+      params.paidAmount
+    );
 
     const invoice = await tx.salesInvoice.create({
       data: {
@@ -777,6 +842,11 @@ export async function finalizeDirectCustodySalesInvoice(params: {
         sourceType: "MECHANIC",
         ticketId: ticket.id,
         warehouseId: ticket.warehouseId,
+        invoiceTemplateId: payment.invoiceTemplateId,
+        paymentTerms: payment.paymentTerms,
+        paidAmount: payment.paidAmount,
+        balanceDue: payment.balanceDue,
+        templateNotes: payment.templateNotes,
         customerName: ticket.customerName,
         customerGstin: ticket.customerGstin,
         placeOfSupplyStateCode: placeOfSupply,
@@ -904,6 +974,12 @@ export async function persistPrivateInvoicePdf(
     igstAmount: Number(invoice.igstAmount),
     roundOff: Number(invoice.roundOff),
     totalAmount: Number(invoice.totalAmount),
+    paymentTerms: invoice.paymentTerms,
+    paidAmount:
+      invoice.paidAmount !== null ? Number(invoice.paidAmount) : undefined,
+    balanceDue:
+      invoice.balanceDue !== null ? Number(invoice.balanceDue) : undefined,
+    templateNotes: invoice.templateNotes,
   });
 
   const storageDir = path.join(process.cwd(), "storage", "invoices");

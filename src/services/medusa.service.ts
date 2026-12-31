@@ -17,10 +17,27 @@ import {
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
+/**
+ * Medusa v2 Secret API Keys (`sk_...`) authenticate with HTTP Basic auth
+ * (`Basic base64("sk_...:")`). JWT tokens use `Bearer <token>`.
+ */
+function buildMedusaAuthHeader(apiKey: string): Record<string, string> {
+  if (!apiKey) return {};
+  if (apiKey.startsWith("sk_")) {
+    const encoded = Buffer.from(`${apiKey}:`).toString("base64");
+    return { Authorization: `Basic ${encoded}` };
+  }
+  return { Authorization: `Bearer ${apiKey}` };
+}
+
 export async function getMedusaConfig(db: DbClient = prisma) {
   const cfg = await db.systemConfig.findUnique({ where: { id: "default" } });
+  const envBase = process.env.MEDUSA_BASE_URL?.trim();
+  const dbBase = cfg?.medusaBaseUrl?.trim();
   const baseUrl =
-    cfg?.medusaBaseUrl || process.env.MEDUSA_BASE_URL || "internal://mock-medusa";
+    dbBase && dbBase !== "internal://mock-medusa"
+      ? dbBase
+      : envBase || dbBase || "internal://mock-medusa";
   let apiKey = process.env.MEDUSA_API_KEY || "";
   if (cfg?.medusaApiKeyEncrypted) {
     try {
@@ -193,26 +210,54 @@ async function sendToMedusaApi(
     typeof payload.medusaStockLocationId === "string" &&
     payload.medusaStockLocationId
   ) {
-    // Medusa v2 inventory item location-level endpoint
+    // Medusa v2 inventory item location-level endpoint strictly accepts stocked_quantity
     endpoint = `${base}/admin/inventory-items/${encodeURIComponent(
       payload.medusaInventoryItemId
     )}/location-levels/${encodeURIComponent(payload.medusaStockLocationId)}`;
     bodyPayload = {
       stocked_quantity: payload.sellableQty,
-      sku: payload.sku,
-      warehouseCode: payload.warehouseCode,
     };
   }
 
-  const response = await fetch(endpoint, {
+  let response = await fetch(endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+      ...(config.apiKey ? buildMedusaAuthHeader(config.apiKey) : {}),
     },
     body: JSON.stringify(bodyPayload),
     signal: AbortSignal.timeout(4000),
   });
+
+  // In Medusa v2, POST .../location-levels/{locId} returns 404 if the item
+  // has no level for that warehouse yet — create it via POST .../location-levels.
+  if (
+    !response.ok &&
+    response.status === 404 &&
+    syncLog.entityType === "INVENTORY_LEVEL" &&
+    typeof payload.medusaInventoryItemId === "string" &&
+    payload.medusaInventoryItemId &&
+    typeof payload.medusaStockLocationId === "string" &&
+    payload.medusaStockLocationId
+  ) {
+    response = await fetch(
+      `${base}/admin/inventory-items/${encodeURIComponent(
+        payload.medusaInventoryItemId
+      )}/location-levels`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(config.apiKey ? buildMedusaAuthHeader(config.apiKey) : {}),
+        },
+        body: JSON.stringify({
+          location_id: payload.medusaStockLocationId,
+          stocked_quantity: payload.sellableQty,
+        }),
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+  }
 
   if (!response.ok) {
     throw new Error(`Medusa API responded with HTTP ${response.status}`);
@@ -382,9 +427,7 @@ export async function createProductInMedusaAndCache(params: {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...(config.apiKey
-              ? { Authorization: `Bearer ${config.apiKey}` }
-              : {}),
+            ...(config.apiKey ? buildMedusaAuthHeader(config.apiKey) : {}),
           },
           body: JSON.stringify(medusaPayload),
           signal: AbortSignal.timeout(1500),
@@ -481,7 +524,7 @@ export async function pullFromMedusaNow() {
   const base = config.baseUrl.replace(/\/$/, "");
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+    ...(config.apiKey ? buildMedusaAuthHeader(config.apiKey) : {}),
   };
 
   let productsPulled = 0;
@@ -947,4 +990,287 @@ export async function handleInboundMedusaWebhook(
   }
 
   return { skipped: true, reason: `Unhandled webhook event ${payload.event}` };
+}
+
+/**
+ * Creates a Draft Order in Medusa when a Mechanic acknowledges receiving assigned parts.
+ * This ensures customer availability queries on other dashboards show those units as Reserved.
+ */
+export async function createMedusaDraftOrder(params: {
+  draftNo: string;
+  mechanicEmail: string;
+  mechanicName: string;
+  medusaStockLocationId?: string | null;
+  items: Array<{
+    medusaVariantId: string | null;
+    medusaInventoryItemId?: string | null;
+    sku: string;
+    title: string;
+    qty: number;
+    unitPrice: number;
+  }>;
+}): Promise<{ medusaDraftOrderId: string; synced: boolean }> {
+  const config = await getMedusaConfig(prisma);
+  const fallbackId = `med_draft_${params.draftNo.toLowerCase().replace(/[^a-z0-9]/g, "_")}`;
+
+  if (config.baseUrl.startsWith("internal://")) {
+    return { medusaDraftOrderId: fallbackId, synced: true };
+  }
+
+  try {
+    const base = config.baseUrl.replace(/\/$/, "");
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...(config.apiKey ? buildMedusaAuthHeader(config.apiKey) : {}),
+    };
+
+    // Medusa v2 requires region_id when creating a Draft Order
+    let regionId: string | undefined;
+    try {
+      const regRes = await fetch(`${base}/admin/regions?limit=10`, {
+        headers,
+        signal: AbortSignal.timeout(4000),
+      });
+      if (regRes.ok) {
+        const regJson = (await regRes.json()) as {
+          regions?: Array<{ id: string; currency_code?: string }>;
+        };
+        const regions = regJson.regions ?? [];
+        const inrRegion = regions.find(
+          (r) => r.currency_code?.toLowerCase() === "inr"
+        );
+        regionId = inrRegion?.id ?? regions[0]?.id;
+      }
+    } catch {
+      // continue without regionId if lookup fails
+    }
+
+    const res = await fetch(`${base}/admin/draft-orders`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        email: params.mechanicEmail,
+        ...(regionId ? { region_id: regionId } : {}),
+        metadata: {
+          source: "lisco_mechanic_pwa",
+          draftNo: params.draftNo,
+          mechanicName: params.mechanicName,
+        },
+        items: params.items.map((i) => ({
+          ...(i.medusaVariantId ? { variant_id: i.medusaVariantId } : {}),
+          title: i.title,
+          quantity: i.qty,
+          unit_price: Math.round(i.unitPrice * 100),
+        })),
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) {
+      const json = (await res.json()) as { draft_order?: { id?: string } };
+      const draftOrderId = json.draft_order?.id ?? fallbackId;
+
+      // Also create Medusa v2 Reservation Items so Reserved qty appears on
+      // BOTH the Inventory page and the Reservations page immediately.
+      if (params.medusaStockLocationId) {
+        for (const item of params.items) {
+          if (!item.medusaInventoryItemId) continue;
+          try {
+            await fetch(`${base}/admin/reservations`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                inventory_item_id: item.medusaInventoryItemId,
+                location_id: params.medusaStockLocationId,
+                quantity: item.qty,
+                description: `Mechanic Draft ${params.draftNo} (${params.mechanicName})`,
+                metadata: {
+                  source: "lisco_mechanic_pwa",
+                  draftNo: params.draftNo,
+                  medusaDraftOrderId: draftOrderId,
+                  sku: item.sku,
+                },
+              }),
+              signal: AbortSignal.timeout(4000),
+            });
+          } catch {
+            // Non-fatal; draft order itself succeeded
+          }
+        }
+      }
+
+      return {
+        medusaDraftOrderId: draftOrderId,
+        synced: true,
+      };
+    }
+    logEvent("warn", "medusa.draft_order.create_failed", {
+      draftNo: params.draftNo,
+      status: res.status,
+      body: await res.text().catch(() => ""),
+    });
+  } catch (err) {
+    logEvent("warn", "medusa.draft_order.create_error", {
+      draftNo: params.draftNo,
+      error: err instanceof Error ? err.message : "Unknown error",
+    });
+  }
+  return { medusaDraftOrderId: fallbackId, synced: false };
+}
+
+/**
+ * Updates/reduces a Medusa Draft Order before requesting the final invoice.
+ */
+export async function updateMedusaDraftOrder(params: {
+  medusaDraftOrderId: string;
+  items: Array<{
+    medusaVariantId: string | null;
+    sku: string;
+    title: string;
+    qty: number;
+    unitPrice: number;
+  }>;
+}): Promise<{ synced: boolean }> {
+  const config = await getMedusaConfig(prisma);
+  if (config.baseUrl.startsWith("internal://")) {
+    return { synced: true };
+  }
+
+  try {
+    const res = await fetch(
+      `${config.baseUrl.replace(/\/$/, "")}/admin/draft-orders/${encodeURIComponent(
+        params.medusaDraftOrderId
+      )}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(config.apiKey ? buildMedusaAuthHeader(config.apiKey) : {}),
+        },
+        body: JSON.stringify({
+          items: params.items.map((i) => ({
+            ...(i.medusaVariantId ? { variant_id: i.medusaVariantId } : {}),
+            title: i.title,
+            quantity: i.qty,
+            unit_price: Math.round(i.unitPrice * 100),
+          })),
+        }),
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    return { synced: res.ok };
+  } catch {
+    return { synced: false };
+  }
+}
+
+export interface BoxLabelSyncEntry {
+  barcode: string;
+  qrPayload: string;
+  sku: string;
+  medusaProductId: string | null;
+  warehouseCode: string;
+  initialQty: number;
+  availableQty: number;
+  isPartial: boolean;
+  lotNo: string | null;
+  status: string;
+  invoiceRef: string;
+}
+
+/**
+ * Stores generated box QR/barcode records inside Medusa product metadata
+ * (`metadata.lisco_boxes`) so scanning a box QR or barcode later can track
+ * its warehouse, initial qty, partial flag, and status directly from Medusa.
+ */
+export async function syncBoxLabelsToMedusa(
+  entries: BoxLabelSyncEntry[]
+): Promise<{ synced: boolean; storedCount: number; mode: "LIVE" | "MOCK" }> {
+  if (entries.length === 0) {
+    return { synced: true, storedCount: 0, mode: "MOCK" };
+  }
+
+  const config = await getMedusaConfig(prisma);
+  if (config.baseUrl.startsWith("internal://")) {
+    logEvent("info", "medusa.box_labels.synced_mock", {
+      count: entries.length,
+      barcodes: entries.map((e) => e.barcode),
+    });
+    return { synced: true, storedCount: entries.length, mode: "MOCK" };
+  }
+
+  // Group entries by medusaProductId so we send one update per product
+  const byProduct = new Map<string, BoxLabelSyncEntry[]>();
+  for (const entry of entries) {
+    const key = entry.medusaProductId || entry.sku;
+    const list = byProduct.get(key) ?? [];
+    list.push(entry);
+    byProduct.set(key, list);
+  }
+
+  let storedCount = 0;
+  let allOk = true;
+  const base = config.baseUrl.replace(/\/$/, "");
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(config.apiKey ? buildMedusaAuthHeader(config.apiKey) : {}),
+  };
+
+  for (const [productId, list] of byProduct.entries()) {
+    try {
+      // Read existing metadata so we append instead of overwriting prior boxes
+      let existingBoxes: Record<string, unknown>[] = [];
+      const getRes = await fetch(
+        `${base}/admin/products/${encodeURIComponent(productId)}`,
+        { headers, signal: AbortSignal.timeout(4000) }
+      );
+      if (getRes.ok) {
+        const json = (await getRes.json()) as {
+          product?: { metadata?: { lisco_boxes?: Record<string, unknown>[] } };
+        };
+        if (Array.isArray(json.product?.metadata?.lisco_boxes)) {
+          existingBoxes = json.product!.metadata!.lisco_boxes!;
+        }
+      }
+
+      const incomingBarcodes = new Set(list.map((e) => e.barcode));
+      const mergedBoxes = [
+        ...existingBoxes.filter(
+          (b) => !incomingBarcodes.has(String(b.barcode ?? ""))
+        ),
+        ...list.map((e) => ({
+          barcode: e.barcode,
+          qrPayload: e.qrPayload,
+          sku: e.sku,
+          warehouseCode: e.warehouseCode,
+          initialQty: e.initialQty,
+          availableQty: e.availableQty,
+          isPartial: e.isPartial,
+          lotNo: e.lotNo,
+          status: e.status,
+          invoiceRef: e.invoiceRef,
+          syncedAt: new Date().toISOString(),
+        })),
+      ];
+
+      const postRes = await fetch(
+        `${base}/admin/products/${encodeURIComponent(productId)}`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ metadata: { lisco_boxes: mergedBoxes } }),
+          signal: AbortSignal.timeout(4000),
+        }
+      );
+
+      if (postRes.ok) {
+        storedCount += list.length;
+      } else {
+        allOk = false;
+      }
+    } catch {
+      allOk = false;
+    }
+  }
+
+  return { synced: allOk, storedCount, mode: "LIVE" };
 }

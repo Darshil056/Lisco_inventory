@@ -287,6 +287,45 @@ async function main() {
     }
   }
 
+  // Default Invoice Templates (Payment Terms)
+  const templates = [
+    {
+      name: "Full Payment (100%)",
+      paymentTerms: "100% Full Payment on Invoice",
+      advancePercent: 100,
+      notes: "Thank you for your business. Full payment received.",
+      isDefault: true,
+    },
+    {
+      name: "50% Advance / 50% Delivery",
+      paymentTerms: "50% Advance with Order, 50% on Delivery",
+      advancePercent: 50,
+      notes: "Dispatch begins after 50% advance payment. Remaining 50% due at delivery.",
+      isDefault: false,
+    },
+    {
+      name: "30% Advance / 70% Balance",
+      paymentTerms: "30% Advance, 70% Balance After Delivery",
+      advancePercent: 30,
+      notes: "Balance 70% payable within 7 days of delivery.",
+      isDefault: false,
+    },
+    {
+      name: "Partial / Pay Later",
+      paymentTerms: "Custom Partial Payment — Balance Due Later",
+      advancePercent: 0,
+      notes: "Please clear remaining balance as per agreed schedule.",
+      isDefault: false,
+    },
+  ];
+  for (const tpl of templates) {
+    await prisma.invoiceTemplate.upsert({
+      where: { name: tpl.name },
+      create: tpl,
+      update: {},
+    });
+  }
+
   console.log("Seeded Lisco CRM database successfully.");
 }
 

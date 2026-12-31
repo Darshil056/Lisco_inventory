@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Barcode,
-  Camera,
-  CameraOff,
   CheckCircle2,
-  ImageUp,
+  Plus,
+  QrCode,
   RotateCw,
-  Search,
+  ShieldAlert,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { extractBoxBarcode } from "@/lib/utils";
@@ -38,6 +38,14 @@ function playScanBeep() {
   }
 }
 
+function isInsecureLanContext(): boolean {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname;
+  return (
+    !window.isSecureContext && host !== "localhost" && host !== "127.0.0.1"
+  );
+}
+
 function describeCameraError(err: unknown): string {
   const name =
     typeof err === "object" && err !== null && "name" in err
@@ -45,27 +53,19 @@ function describeCameraError(err: unknown): string {
       : "";
   const raw = err instanceof Error ? err.message : String(err || "");
 
-  if (
-    typeof window !== "undefined" &&
-    !window.isSecureContext &&
-    window.location.hostname !== "localhost" &&
-    window.location.hostname !== "127.0.0.1"
-  ) {
-    return "Live camera needs HTTPS on phones. Use the 'Photo Scan' button below to take a picture of the QR/barcode directly over HTTP.";
+  if (isInsecureLanContext()) {
+    return "Live QR scanning on phones requires HTTPS. Run `npm run dev:https` and open https://<your-ip>:3001 so your browser asks for camera permission.";
   }
   if (name === "NotAllowedError" || /permission|denied/i.test(raw)) {
-    return "Camera permission was blocked. Allow camera access in your browser site settings, then tap Retry — or use 'Photo Scan' below.";
+    return "Camera permission was blocked. Allow camera access in your browser site settings, then tap Retry.";
   }
   if (name === "NotFoundError" || /not found|no camera/i.test(raw)) {
-    return "No camera was found on this device. Use 'Photo Scan' or type the box ID manually.";
+    return "No camera found on this device. Use the search bar above or Browse Available Stock below.";
   }
   if (name === "NotReadableError" || /in use|busy|could not start/i.test(raw)) {
-    return "Camera is currently in use by another app. Close it and tap Retry — or use 'Photo Scan' below.";
+    return "Camera is currently in use by another app. Close it and tap Retry.";
   }
-  return (
-    raw ||
-    "Could not start live camera. Use 'Photo Scan' below or enter the barcode manually."
-  );
+  return raw || "Could not start the camera. Tap Retry or pick from the stock list below.";
 }
 
 export function BarcodeScanner({
@@ -74,7 +74,7 @@ export function BarcodeScanner({
   autoFocus = true,
   loading = false,
   continuous = false,
-  buttonLabel = "Lookup Box",
+  buttonLabel = "Add",
 }: {
   onScan: (barcode: string) => void;
   placeholder?: string;
@@ -84,24 +84,51 @@ export function BarcodeScanner({
   buttonLabel?: string;
 }) {
   const [code, setCode] = useState("");
-  const [cameraOpen, setCameraOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [cameraAttempt, setCameraAttempt] = useState(0);
   const [flashCode, setFlashCode] = useState<string | null>(null);
-  const [decodingFile, setDecodingFile] = useState(false);
+
   const inputRef = useRef<HTMLInputElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const mountRef = useRef<HTMLDivElement>(null);
+  const scannerRef = useRef<{
+    isScanning?: boolean;
+    stop: () => Promise<void>;
+    clear: () => void;
+  } | null>(null);
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
-  const reactId = useId();
-  const scannerRegionId = `lisco-cam-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const hiddenFileRegionId = `lisco-file-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const onScanRef = useRef(onScan);
+  onScanRef.current = onScan;
 
   useEffect(() => {
     if (autoFocus) {
       inputRef.current?.focus();
     }
   }, [autoFocus]);
+
+  function stopScannerSafely() {
+    const inst = scannerRef.current;
+    scannerRef.current = null;
+    if (!inst) return;
+    try {
+      const p = inst.stop();
+      if (p && typeof p.then === "function") {
+        p.catch(() => {}).finally(() => {
+          try {
+            inst.clear();
+          } catch {
+            // ignore DOM cleanup mismatch
+          }
+        });
+      }
+    } catch {
+      try {
+        inst.clear();
+      } catch {
+        // ignore DOM cleanup mismatch
+      }
+    }
+  }
 
   function triggerScan(raw: string, fromCamera = false) {
     const normalized = extractBoxBarcode(raw);
@@ -119,127 +146,121 @@ export function BarcodeScanner({
     setFlashCode(normalized);
     playScanBeep();
     setTimeout(() => setFlashCode(null), 900);
-    onScan(normalized);
+    onScanRef.current(normalized);
   }
 
-  // Trigger camera permission directly inside the user click gesture so
-  // mobile browsers (iOS Safari / Android Chrome) always show the prompt.
-  async function handleToggleCamera() {
-    if (cameraOpen) {
-      setCameraOpen(false);
-      setCameraError(null);
-      return;
-    }
+  function handleCloseModal() {
+    stopScannerSafely();
+    setQrOpen(false);
+  }
 
+  function openQrScanner() {
     setCameraError(null);
 
-    const isLocalhost =
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1";
-
-    if (!window.isSecureContext && !isLocalhost) {
-      setCameraOpen(true);
+    if (isInsecureLanContext()) {
+      setQrOpen(false);
       setCameraError(
-        "Live camera needs HTTPS on phones. Tap 'Photo Scan' below to open your phone camera and scan the QR/barcode directly."
+        "Live QR scanning on phones requires HTTPS. Run `npm run dev:https` and open https://<your-ip>:3001 so your browser asks for camera permission."
       );
       return;
     }
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraOpen(true);
+      setQrOpen(false);
       setCameraError(
-        "This browser does not support live camera streaming here. Tap 'Photo Scan' below to take a picture of the QR/barcode."
+        "This browser does not support live camera scanning. Use the search bar above or Browse Available Stock below."
       );
       return;
     }
 
-    setCameraStarting(true);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      });
-      // Immediately release the probe track so html5-qrcode can claim it cleanly.
-      stream.getTracks().forEach((t) => t.stop());
-      setCameraOpen(true);
-      setCameraAttempt((n) => n + 1);
-    } catch (err) {
-      setCameraOpen(true);
-      setCameraError(describeCameraError(err));
-    } finally {
-      setCameraStarting(false);
-    }
+    // Open modal immediately so the camera starts inside a dedicated isolated DOM node
+    setQrOpen(true);
   }
 
   useEffect(() => {
-    if (!cameraOpen || cameraAttempt === 0) return;
-    let cancelled = false;
-    let scannerInstance: { stop: () => Promise<void>; clear: () => void } | null =
-      null;
+    if (!qrOpen) return;
+    const hostEl = mountRef.current;
+    if (!hostEl) return;
 
-    async function startCamera() {
-      setCameraError(null);
+    let cancelled = false;
+    // Give html5-qrcode a dedicated imperatively-created child div so it
+    // NEVER mutates React-managed DOM nodes (prevents removeChild crashes).
+    const childId = `lisco-qr-node-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+    const childDiv = document.createElement("div");
+    childDiv.id = childId;
+    hostEl.innerHTML = "";
+    hostEl.appendChild(childDiv);
+
+    setCameraStarting(true);
+    setCameraError(null);
+
+    async function startQrCamera() {
       try {
-        const { Html5Qrcode } = await import("html5-qrcode");
+        const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import(
+          "html5-qrcode"
+        );
         if (cancelled) return;
-        const qr = new Html5Qrcode(scannerRegionId);
-        scannerInstance = qr;
+
+        const qr = new Html5Qrcode(childId, {
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.QR_CODE,
+            Html5QrcodeSupportedFormats.CODE_128,
+          ],
+          verbose: false,
+        });
+        scannerRef.current = qr;
+
         await qr.start(
-          { facingMode: { ideal: "environment" } },
-          { fps: 10, qrbox: { width: 220, height: 140 } },
+          { facingMode: "environment" },
+          {
+            fps: 12,
+            qrbox: (vw, vh) => {
+              const size = Math.max(160, Math.round(Math.min(vw, vh) * 0.7));
+              return { width: size, height: size };
+            },
+          },
           (decodedText) => {
+            if (cancelled) return;
+            cancelled = true;
             triggerScan(decodedText, true);
-            if (!continuous) {
-              setCameraOpen(false);
-            }
+            stopScannerSafely();
+            setQrOpen(false);
           },
           () => {
             // ignore frame decode misses
           }
         );
+
+        if (cancelled) {
+          stopScannerSafely();
+        }
       } catch (err) {
         if (!cancelled) {
+          stopScannerSafely();
+          setQrOpen(false);
           setCameraError(describeCameraError(err));
+        }
+      } finally {
+        if (!cancelled) {
+          setCameraStarting(false);
         }
       }
     }
 
-    void startCamera();
+    void startQrCamera();
 
     return () => {
       cancelled = true;
-      if (scannerInstance) {
-        scannerInstance
-          .stop()
-          .then(() => scannerInstance?.clear())
-          .catch(() => {});
+      setCameraStarting(false);
+      stopScannerSafely();
+      try {
+        hostEl.innerHTML = "";
+      } catch {
+        // ignore cleanup error
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cameraOpen, cameraAttempt, continuous]);
-
-  async function handlePhotoScan(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    setDecodingFile(true);
-    setCameraError(null);
-    try {
-      const { Html5Qrcode } = await import("html5-qrcode");
-      const qr = new Html5Qrcode(hiddenFileRegionId);
-      const decodedText = await qr.scanFile(file, false);
-      qr.clear();
-      triggerScan(decodedText, true);
-      setCameraOpen(false);
-    } catch {
-      toast.error(
-        "Could not read a QR or barcode from that photo. Hold the label straight and well-lit, then try again."
-      );
-    } finally {
-      setDecodingFile(false);
-    }
-  }
+  }, [qrOpen]);
 
   function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -248,11 +269,9 @@ export function BarcodeScanner({
 
   return (
     <div className="space-y-2.5">
-      <form
-        onSubmit={handleFormSubmit}
-        className="flex flex-col gap-2.5"
-      >
-        <div className="relative w-full min-w-0">
+      {/* Option 1: Search / Box ID Bar + Add */}
+      <form onSubmit={handleFormSubmit} className="flex gap-2">
+        <div className="relative min-w-0 flex-1">
           <Barcode className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
           <input
             ref={inputRef}
@@ -261,122 +280,101 @@ export function BarcodeScanner({
             onChange={(e) => setCode(e.target.value)}
             placeholder={placeholder}
             aria-label="Box Barcode Input"
-            className={`min-h-11 w-full rounded-md border bg-white pl-9 pr-3 font-mono text-base uppercase text-zinc-950 outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-700/20 transition ${
+            className={`min-h-11 w-full rounded-lg border bg-white pl-9 pr-3 font-mono text-sm uppercase text-zinc-950 outline-none transition focus:border-blue-700 focus:ring-2 focus:ring-blue-700/20 ${
               flashCode
                 ? "border-emerald-500 ring-2 ring-emerald-500/30"
                 : "border-zinc-300"
             }`}
           />
         </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="submit"
-            disabled={loading || !code.trim()}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-blue-700 px-3 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
-          >
-            <Search className="h-4 w-4 shrink-0" />
-            <span className="truncate">{loading ? "Scanning..." : buttonLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={cameraStarting}
-            onClick={() => void handleToggleCamera()}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
-          >
-            {cameraOpen ? (
-              <>
-                <CameraOff className="h-4 w-4 shrink-0 text-rose-600" />
-                <span className="truncate">Close Cam</span>
-              </>
-            ) : (
-              <>
-                <Camera className="h-4 w-4 shrink-0 text-blue-700" />
-                <span className="truncate">
-                  {cameraStarting
-                    ? "Allowing..."
-                    : continuous
-                    ? "Multi-Cam"
-                    : "Camera"}
-                </span>
-              </>
-            )}
-          </button>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={(e) => void handlePhotoScan(e)}
-            className="hidden"
-            aria-label="Photo Scan QR or Barcode"
-          />
-          <button
-            type="button"
-            disabled={decodingFile}
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 text-sm font-medium text-blue-800 hover:bg-blue-100 disabled:opacity-50"
-            title="Opens phone camera directly — works on HTTP and HTTPS"
-          >
-            <ImageUp className="h-4 w-4 shrink-0" />
-            <span className="truncate">{decodingFile ? "Reading..." : "Photo Scan"}</span>
-          </button>
-        </div>
+        <button
+          type="submit"
+          disabled={loading || !code.trim()}
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+        >
+          <Plus className="h-4 w-4 shrink-0" />
+          <span>{loading ? "..." : buttonLabel}</span>
+        </button>
       </form>
 
-      {/* Hidden region used by Html5Qrcode.scanFile */}
-      <div id={hiddenFileRegionId} className="hidden" />
+      {/* Option 2: Standard Full-Width Live Scan QR Button */}
+      <button
+        type="button"
+        disabled={cameraStarting && !qrOpen}
+        onClick={openQrScanner}
+        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 text-sm font-semibold text-blue-800 transition hover:bg-blue-100 disabled:opacity-50"
+      >
+        <QrCode className="h-4 w-4 shrink-0" />
+        <span>Scan QR</span>
+      </button>
 
       {flashCode && (
-        <div className="flex items-center gap-1.5 rounded border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800">
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          Scanned <span className="font-mono font-semibold">{flashCode}</span>
+        <div className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>
+            Added <span className="font-mono font-bold">{flashCode}</span> — set quantity below
+          </span>
         </div>
       )}
 
-      {cameraOpen && (
-        <div className="rounded-lg border border-zinc-200 bg-zinc-950 p-3 text-white space-y-2.5">
-          <div className="flex items-center justify-between text-[11px] text-zinc-300">
-            <span>
-              {continuous
-                ? "Continuous Multi-Box Camera Mode Active"
-                : "Live Camera Scanner"}
-            </span>
+      {/* Clean light amber notice if permission denied / HTTP */}
+      {cameraError && (
+        <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+          <div className="flex items-start gap-2">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <p className="leading-relaxed">{cameraError}</p>
           </div>
-          {!cameraError && (
-            <div
-              id={scannerRegionId}
-              className="mx-auto max-w-sm overflow-hidden rounded"
-            />
-          )}
-          {cameraError && (
-            <div className="space-y-2 rounded-md border border-amber-400/40 bg-amber-950/60 p-3 text-xs text-amber-100">
-              <p>{cameraError}</p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded bg-blue-600 px-3 font-medium text-white hover:bg-blue-700"
-                >
-                  <ImageUp className="h-3.5 w-3.5" />
-                  Open Photo Scan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCameraOpen(false);
-                    setTimeout(() => void handleToggleCamera(), 100);
-                  }}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded border border-amber-300/50 px-3 font-medium text-amber-100 hover:bg-amber-900/50"
-                >
-                  <RotateCw className="h-3.5 w-3.5" />
-                  Retry Live Camera
-                </button>
+          <button
+            type="button"
+            onClick={openQrScanner}
+            className="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+          >
+            <RotateCw className="h-3.5 w-3.5 shrink-0" />
+            Retry Camera
+          </button>
+        </div>
+      )}
+
+      {/* Standard Live QR Scanner Modal Overlay */}
+      {qrOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Scan QR Code"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+        >
+          <div className="w-full max-w-sm space-y-3 overflow-hidden rounded-2xl bg-zinc-950 p-4 text-white shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <QrCode className="h-4 w-4 text-blue-400" />
+                <p className="text-sm font-semibold">Scan Box QR Code</p>
               </div>
+              <button
+                type="button"
+                onClick={handleCloseModal}
+                aria-label="Close QR scanner"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-          )}
+
+            {cameraStarting && (
+              <p className="py-6 text-center text-xs text-zinc-300">
+                Starting camera...
+              </p>
+            )}
+
+            {/* Isolated container: React never manages children inside mountRef */}
+            <div
+              ref={mountRef}
+              className="mx-auto w-full overflow-hidden rounded-xl bg-black"
+            />
+
+            <p className="text-center text-xs text-zinc-400">
+              Center the QR code inside the frame. It will automatically add the box so you can set quantity.
+            </p>
+          </div>
         </div>
       )}
     </div>

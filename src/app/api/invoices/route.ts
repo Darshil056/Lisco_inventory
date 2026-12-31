@@ -51,6 +51,7 @@ export async function GET(request: NextRequest) {
       readyOrders,
       pendingBillingRequests,
       openCustodyItems,
+      templates,
     ] = await Promise.all([
       prisma.salesInvoice.findMany({
         where: invoiceWhere,
@@ -64,6 +65,10 @@ export async function GET(request: NextRequest) {
           customerName: true,
           customerGstin: true,
           placeOfSupplyStateCode: true,
+          paymentTerms: true,
+          paidAmount: true,
+          balanceDue: true,
+          templateNotes: true,
           subtotal: true,
           cgstAmount: true,
           sgstAmount: true,
@@ -205,6 +210,9 @@ export async function GET(request: NextRequest) {
           },
         },
       }),
+      prisma.invoiceTemplate.findMany({
+        orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+      }),
     ]);
 
     const orderWarehouseIds = Array.from(
@@ -245,6 +253,7 @@ export async function GET(request: NextRequest) {
       pendingBillingRequests,
       openCustodyItems,
       shelfBoxes,
+      templates,
     });
   } catch (err) {
     return handleApiError(err);
@@ -257,6 +266,8 @@ const invoiceSchema = z.discriminatedUnion("sourceType", [
     salesOrderId: z.string().min(1),
     courierName: z.string().min(2).optional(),
     trackingNumber: z.string().min(3).optional(),
+    invoiceTemplateId: z.string().optional(),
+    paidAmount: z.coerce.number().min(0).optional(),
     scannedBoxes: z
       .array(
         z.object({
@@ -269,9 +280,13 @@ const invoiceSchema = z.discriminatedUnion("sourceType", [
   z.object({
     sourceType: z.literal("MECHANIC"),
     billingRequestIds: z.array(z.string().min(1)).min(1),
+    invoiceTemplateId: z.string().optional(),
+    paidAmount: z.coerce.number().min(0).optional(),
   }),
   z.object({
     sourceType: z.literal("MECHANIC_DIRECT"),
+    invoiceTemplateId: z.string().optional(),
+    paidAmount: z.coerce.number().min(0).optional(),
     items: z
       .array(
         z.object({
@@ -304,6 +319,8 @@ export async function POST(request: NextRequest) {
         courierName: parsed.courierName,
         trackingNumber: parsed.trackingNumber,
         scannedBoxes: parsed.scannedBoxes,
+        invoiceTemplateId: parsed.invoiceTemplateId,
+        paidAmount: parsed.paidAmount,
         actorId: actor.userId,
       });
       return NextResponse.json({ invoice }, { status: 201 });
@@ -312,6 +329,8 @@ export async function POST(request: NextRequest) {
     if (parsed.sourceType === "MECHANIC_DIRECT") {
       const invoice = await finalizeDirectCustodySalesInvoice({
         items: parsed.items,
+        invoiceTemplateId: parsed.invoiceTemplateId,
+        paidAmount: parsed.paidAmount,
         actorId: actor.userId,
       });
       return NextResponse.json({ invoice }, { status: 201 });
@@ -333,6 +352,8 @@ export async function POST(request: NextRequest) {
 
     const invoice = await finalizeMechanicSalesInvoice({
       billingRequestIds: parsed.billingRequestIds,
+      invoiceTemplateId: parsed.invoiceTemplateId,
+      paidAmount: parsed.paidAmount,
       actorId: actor.userId,
     });
     return NextResponse.json({ invoice }, { status: 201 });
